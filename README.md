@@ -1,22 +1,24 @@
-# WA-UNO Bot (WA Game Bot)
+# WA Game Bot
 
 Bot multi-game & asisten AI untuk WhatsApp menggunakan Node.js, TypeScript, `@whiskeysockets/baileys`, SQLite (`better-sqlite3`), dan Gemini AI.
 
 ## Permainan & Fitur Utama
-- **6 Modul Game:**
+- **8 Modul Game:**
   - **UNO (`.uno`)** — 2–10 pemain di grup, kartu rahasia via DM, 108 stiker kartu WebP, aturan kustom lobi (`.rule`), combo, bot AI (`.addbot`), dan saran langkah (`.hint`).
   - **Domino / Gaple (`.domino`, `.gaple`)** — 2–4 pemain di grup dengan manajemen batu rahasia via DM.
   - **Remi Cangkulan (`.cangkulan`, `.remi`)** — 2–6 pemain di grup dengan kartu rahasia via DM.
   - **Kuis Trivia (`.kuis`, `.trivia`)** — Kuis topik bebas untuk Grup maupun DM.
   - **Tebak Kata / 20 Pertanyaan (`.tebakkata`, `.tk`, `.20q`)** — AI Game Master untuk Grup maupun DM.
   - **Undercover / Mr. White (`.undercover`, `.uc`)** — Permainan deduksi sosial (minimal 3 pemain) dengan distribusi kata rahasia via DM.
+  - **Sambung Kata (`.sambungkata`, `.sk`)** — 2–10 pemain di grup secara bergiliran dengan nyawa, timer, validasi kamus/AI, dan lawan Bot AI.
+  - **ABC 5 Dasar (`.abc`, `.abc5dasar`, `.5dasar`)** — 2–10 pemain di grup dengan penentuan huruf awal lewat hitung jari A–Z (atau mode acak), beragam kategori, dan skor jawaban unik.
 - **Asisten AI (`.ai` / `.tanya`)** — Integrasi Gemini API dengan memori percakapan jangka pendek per chat (`.ai reset`), komentar permainan opsional, serta *cooldown* dan batas harian.
 - **Statistik & Leaderboard** — Pencatatan skor permanen di SQLite dengan perintah `.rank [game]` dan `.leaderboard [game|all]`.
 - **Anti-Ban & Stabilitas** — Antrean pesan keluar (`OutgoingQueue` dengan konkurensi 1 + *jitter* 450–850 ms), *rate limiter* perintah masuk, normalisasi JID/LID, dan *auto-reconnect*.
 
 ## Struktur Folder
 ```text
-wa-uno-bot/
+wa-game-bot/
 ├── AGENTS.md                       # Pedoman arsitektur & pengembangan
 ├── README.md                       # Panduan proyek & cara menjalankan
 ├── .env.example                    # Template variabel lingkungan
@@ -42,7 +44,7 @@ wa-uno-bot/
 │   ├── core/                       # GameRegistry, GameModule contract, SessionStore
 │   ├── engine/                     # Pure UNO game engine
 │   ├── formatter/                  # Template pesan grup, DM, help, dan leaderboard
-│   ├── games/                      # Modul game terisolasi (uno, domino, cangkulan, trivia, twentyQuestions, undercover)
+│   ├── games/                      # Modul game terisolasi (uno, domino, cangkulan, trivia, twentyQuestions, undercover, sambungKata, abcLimaDasar)
 │   ├── store/                      # RoomStore, AssetCache, StatsRepository (SQLite)
 │   └── types/                      # Kontrak tipe data TypeScript
 └── tests/                          # Unit & integration test suite (Vitest)

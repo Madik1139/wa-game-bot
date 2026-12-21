@@ -56,7 +56,9 @@ export function formatTriviaTimeoutMessage(
   const answerText = question.options[question.correctIndex];
   const header =
     reason === 'skip'
-      ? '⏭️ *Soal dilewati!*'
+      ? correctNames.length > 0
+        ? `⏭️ *Soal dilewati!* Penjawab benar: *${correctNames.join(', ')}* (+${TRIVIA_CORRECT_POINTS} poin)`
+        : '⏭️ *Soal dilewati!*'
       : correctNames.length > 0
         ? `⌛ *Waktu habis!* Penjawab benar: *${correctNames.join(', ')}* (+${TRIVIA_CORRECT_POINTS} poin)`
         : '⌛ *Waktu habis!* Belum ada yang menjawab benar.';

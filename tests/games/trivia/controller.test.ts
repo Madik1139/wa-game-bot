@@ -122,4 +122,59 @@ describe('TriviaController', () => {
     controller.clearAll();
     stats.close();
   });
+
+  it('sends identical neutral confirmation for both right and wrong answers in mode all (no spoiler) and includes winners on .skip', async () => {
+    vi.useFakeTimers();
+    const aiMock: AiResponder = {
+      ask: vi.fn(async () => ''),
+      generate: vi.fn(async () =>
+        JSON.stringify([
+          {
+            question: 'Ibu kota Italia?',
+            options: ['Roma', 'Milan', 'Venesia', 'Napoli'],
+            correctIndex: 0,
+            explanation: 'Roma adalah ibu kota Italia.',
+          },
+          {
+            question: 'Hasil 2 + 2?',
+            options: ['3', '4', '5', '6'],
+            correctIndex: 1,
+            explanation: '2 + 2 = 4.',
+          },
+          {
+            question: 'Planet merah?',
+            options: ['Venus', 'Mars', 'Jupiter', 'Merkurius'],
+            correctIndex: 1,
+            explanation: 'Mars dikenal sebagai planet merah.',
+          },
+        ]),
+      ),
+    };
+
+    const { sent, stats, controller } = createHarness(aiMock);
+
+    // Configure answerMode: all as admin before starting
+    await controller.handleRuleCommand(
+      { ...makeCtx('.rule kuis mode all'), isGroupAdmin: true },
+      ['mode', 'all'],
+    );
+    await controller.handleMessage(makeCtx('.kuis umum 3'));
+
+    // Andi answers correctly (.a), Budi answers wrongly (.b) -> BOTH receive neutral confirmation
+    const beforeAnswers = sent.length;
+    await controller.handleMessage(makeCtx('.a', 'u1@s.whatsapp.net', 'Andi'));
+    await controller.handleMessage(makeCtx('.b', 'u2@s.whatsapp.net', 'Budi'));
+    expect(sent.length).toBe(beforeAnswers + 2);
+    expect(sent[beforeAnswers].text).toContain('Jawaban *Andi* sudah tercatat!');
+    expect(sent[beforeAnswers + 1].text).toContain('Jawaban *Budi* sudah tercatat!');
+    expect(sent[beforeAnswers].text).not.toContain('BENAR');
+    expect(sent[beforeAnswers + 1].text).not.toContain('salah');
+
+    // Host skips Q1 -> summary still lists Andi as round winner
+    await controller.handleMessage(makeCtx('.skip', 'u1@s.whatsapp.net', 'Andi'));
+    expect(sent[sent.length - 1].text).toContain('Andi');
+
+    controller.clearAll();
+    stats.close();
+  });
 });

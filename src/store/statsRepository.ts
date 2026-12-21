@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import type { Card, Player, RoomRules } from '../types/game.js';
@@ -62,11 +62,25 @@ export function calculateCardPoints(cards: Card[]): number {
 export class StatsRepository {
   private readonly db: Database.Database;
 
-  constructor(dbPath = path.resolve(process.cwd(), 'data/uno-stats.sqlite')) {
-    if (dbPath !== ':memory:') {
-      mkdirSync(path.dirname(dbPath), { recursive: true });
+  constructor(dbPath?: string) {
+    const resolvedPath =
+      dbPath ?? path.resolve(process.cwd(), 'data/game-stats.sqlite');
+
+    if (resolvedPath !== ':memory:') {
+      mkdirSync(path.dirname(resolvedPath), { recursive: true });
+      if (!dbPath) {
+        const legacyPath = path.resolve(process.cwd(), 'data/uno-stats.sqlite');
+        if (!existsSync(resolvedPath) && existsSync(legacyPath)) {
+          renameSync(legacyPath, resolvedPath);
+          for (const suffix of ['-wal', '-shm']) {
+            if (existsSync(`${legacyPath}${suffix}`)) {
+              renameSync(`${legacyPath}${suffix}`, `${resolvedPath}${suffix}`);
+            }
+          }
+        }
+      }
     }
-    this.db = new Database(dbPath);
+    this.db = new Database(resolvedPath);
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
     this.initSchema();

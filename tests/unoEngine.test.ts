@@ -568,4 +568,220 @@ describe('UNO Core Game Engine (docs/07-TEST-PLAN.md)', () => {
       'p1@s.whatsapp.net',
     ]);
   });
+
+  it('combo skip and 2-player combo reverse never skip the player who played them', () => {
+    // 2 players: 2x skip keeps turn on P0
+    const twoPlayerSkip = makePlayingRoom({
+      players: [
+        makePlayer('p0@s.whatsapp.net', 'P0', [
+          { id: 'red_skip_a', color: 'red', value: 'skip' },
+          { id: 'blue_skip_a', color: 'blue', value: 'skip' },
+          { id: 'green_1_a', color: 'green', value: '1' },
+        ]),
+        makePlayer('p1@s.whatsapp.net', 'P1', [{ id: 'yellow_2_a', color: 'yellow', value: '2' }]),
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+    const res2Skip = playComboCards(twoPlayerSkip, 'p0@s.whatsapp.net', [
+      'red_skip_a',
+      'blue_skip_a',
+    ]);
+    expect(res2Skip.room.turnIndex).toBe(0);
+
+    // 2 players: 2x reverse acts like skip and keeps turn on P0
+    const twoPlayerRev = makePlayingRoom({
+      players: [
+        makePlayer('p0@s.whatsapp.net', 'P0', [
+          { id: 'red_reverse_a', color: 'red', value: 'reverse' },
+          { id: 'blue_reverse_a', color: 'blue', value: 'reverse' },
+          { id: 'green_1_a', color: 'green', value: '1' },
+        ]),
+        makePlayer('p1@s.whatsapp.net', 'P1', [{ id: 'yellow_2_a', color: 'yellow', value: '2' }]),
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+    const res2Rev = playComboCards(twoPlayerRev, 'p0@s.whatsapp.net', [
+      'red_reverse_a',
+      'blue_reverse_a',
+    ]);
+    expect(res2Rev.room.turnIndex).toBe(0);
+
+    // 3 players: 3x skip caps skips at playerCount - 1 (returns to P0 instead of skipping P0)
+    const threePlayerSkip = makePlayingRoom({
+      players: [
+        makePlayer('p0@s.whatsapp.net', 'P0', [
+          { id: 'red_skip_a', color: 'red', value: 'skip' },
+          { id: 'blue_skip_a', color: 'blue', value: 'skip' },
+          { id: 'green_skip_a', color: 'green', value: 'skip' },
+          { id: 'yellow_9_a', color: 'yellow', value: '9' },
+        ]),
+        makePlayer('p1@s.whatsapp.net', 'P1', [{ id: 'yellow_2_a', color: 'yellow', value: '2' }]),
+        makePlayer('p2@s.whatsapp.net', 'P2', [{ id: 'red_3_a', color: 'red', value: '3' }]),
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+    const res3Skip = playComboCards(threePlayerSkip, 'p0@s.whatsapp.net', [
+      'red_skip_a',
+      'blue_skip_a',
+      'green_skip_a',
+    ]);
+    expect(res3Skip.room.turnIndex).toBe(0);
+
+    // 3 players: 2x reverse keeps original direction and passes turn to P1
+    const threePlayerRev = makePlayingRoom({
+      players: [
+        makePlayer('p0@s.whatsapp.net', 'P0', [
+          { id: 'red_reverse_a', color: 'red', value: 'reverse' },
+          { id: 'blue_reverse_a', color: 'blue', value: 'reverse' },
+          { id: 'yellow_9_a', color: 'yellow', value: '9' },
+        ]),
+        makePlayer('p1@s.whatsapp.net', 'P1', [{ id: 'yellow_2_a', color: 'yellow', value: '2' }]),
+        makePlayer('p2@s.whatsapp.net', 'P2', [{ id: 'red_3_a', color: 'red', value: '3' }]),
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      direction: 1,
+      turnIndex: 0,
+    });
+    const res3Rev = playComboCards(threePlayerRev, 'p0@s.whatsapp.net', [
+      'red_reverse_a',
+      'blue_reverse_a',
+    ]);
+    expect(res3Rev.room.direction).toBe(1);
+    expect(res3Rev.room.turnIndex).toBe(1);
+  });
+
+  it('combo card 0 does not mark handsRotated or reset calledUno when rotation is a full cycle', () => {
+    const twoPlayerZero = makePlayingRoom({
+      players: [
+        makePlayer('p0@s.whatsapp.net', 'P0', [
+          { id: 'red_0', color: 'red', value: '0' },
+          { id: 'blue_0', color: 'blue', value: '0' },
+          { id: 'green_9_a', color: 'green', value: '9' },
+        ]),
+        makePlayer(
+          'p1@s.whatsapp.net',
+          'P1',
+          [{ id: 'yellow_1_a', color: 'yellow', value: '1' }],
+          true,
+        ),
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+
+    const res = playComboCards(twoPlayerZero, 'p0@s.whatsapp.net', ['red_0', 'blue_0']);
+    expect(res.handsRotated).toBe(false);
+    expect(res.room.players[0].hand.map((c) => c.id)).toEqual(['green_9_a']);
+    expect(res.room.players[1].hand.map((c) => c.id)).toEqual(['yellow_1_a']);
+    expect(res.room.players[1].calledUno).toBe(true);
+  });
+
+  it('continueAfterWin applies skip, draw2, and stacking effects of the finishing card', () => {
+    const baseRules = {
+      allowStacking: false,
+      allowCombo: true,
+      zeroRotate: true,
+      sevenSwap: false,
+      drawUntilPlayable: false,
+      continueAfterWin: true,
+      afkMode: 'auto_play' as const,
+      initialHandSize: 7,
+    };
+
+    // Finishing with skip skips P1 -> turn goes to P2
+    const skipRoom = makePlayingRoom({
+      rules: baseRules,
+      players: [
+        makePlayer('p0@s.whatsapp.net', 'P0', [{ id: 'red_skip_a', color: 'red', value: 'skip' }]),
+        makePlayer('p1@s.whatsapp.net', 'P1', [{ id: 'red_1_a', color: 'red', value: '1' }]),
+        makePlayer('p2@s.whatsapp.net', 'P2', [{ id: 'blue_2_a', color: 'blue', value: '2' }]),
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+    const skipRes = playCard(skipRoom, 'p0@s.whatsapp.net', 'red_skip_a');
+    expect(skipRes.finishedPlayer?.jid).toBe('p0@s.whatsapp.net');
+    expect(skipRes.room.players[skipRes.room.turnIndex].jid).toBe('p2@s.whatsapp.net');
+
+    // Finishing with draw2 (stack OFF) penalizes P1 (+2) and passes turn to P2
+    const draw2OffRoom = makePlayingRoom({
+      rules: baseRules,
+      allowStacking: false,
+      players: [
+        makePlayer('p0@s.whatsapp.net', 'P0', [{ id: 'red_draw2_a', color: 'red', value: 'draw2' }]),
+        makePlayer('p1@s.whatsapp.net', 'P1', [{ id: 'red_1_a', color: 'red', value: '1' }]),
+        makePlayer('p2@s.whatsapp.net', 'P2', [{ id: 'blue_2_a', color: 'blue', value: '2' }]),
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+    const draw2OffRes = playCard(draw2OffRoom, 'p0@s.whatsapp.net', 'red_draw2_a');
+    expect(draw2OffRes.penalizedPlayer?.jid).toBe('p1@s.whatsapp.net');
+    expect(draw2OffRes.penaltyCards).toHaveLength(2);
+    expect(draw2OffRes.room.players[0].hand).toHaveLength(3);
+    expect(draw2OffRes.room.players[draw2OffRes.room.turnIndex].jid).toBe('p2@s.whatsapp.net');
+
+    // Finishing with draw2 (stack ON) sets pendingDrawStack = 2 on P1
+    const draw2OnRoom = makePlayingRoom({
+      rules: { ...baseRules, allowStacking: true },
+      allowStacking: true,
+      players: [
+        makePlayer('p0@s.whatsapp.net', 'P0', [{ id: 'red_draw2_a', color: 'red', value: 'draw2' }]),
+        makePlayer('p1@s.whatsapp.net', 'P1', [{ id: 'red_1_a', color: 'red', value: '1' }]),
+        makePlayer('p2@s.whatsapp.net', 'P2', [{ id: 'blue_2_a', color: 'blue', value: '2' }]),
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+    const draw2OnRes = playCard(draw2OnRoom, 'p0@s.whatsapp.net', 'red_draw2_a');
+    expect(draw2OnRes.room.pendingDrawStack).toBe(2);
+    expect(draw2OnRes.room.players[draw2OnRes.room.turnIndex].jid).toBe('p1@s.whatsapp.net');
+  });
+
+  it('drawUntilPlayable keeps turn when a playable card is drawn, unless forceAdvanceTurn or deck empty', () => {
+    const baseRules = {
+      allowStacking: false,
+      allowCombo: true,
+      zeroRotate: true,
+      sevenSwap: false,
+      drawUntilPlayable: true,
+      continueAfterWin: false,
+      afkMode: 'auto_play' as const,
+      initialHandSize: 7,
+    };
+
+    const playableDrawRoom = makePlayingRoom({
+      rules: baseRules,
+      drawPile: [
+        { id: 'red_2_a', color: 'red', value: '2' },
+        { id: 'blue_7_a', color: 'blue', value: '7' },
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+    const kept = drawCard(playableDrawRoom, 'p0@s.whatsapp.net');
+    expect(kept.keptTurn).toBe(true);
+    expect(kept.room.turnIndex).toBe(0);
+
+    // With forceAdvanceTurn (AFK timeout), turn advances even when playable card is drawn
+    const forced = drawCard(playableDrawRoom, 'p0@s.whatsapp.net', Math.random, {
+      forceAdvanceTurn: true,
+    });
+    expect(forced.keptTurn).toBe(false);
+    expect(forced.room.turnIndex).toBe(1);
+
+    // When no playable card exists in drawPile, turn advances
+    const unplayableDrawRoom = makePlayingRoom({
+      rules: baseRules,
+      drawPile: [{ id: 'blue_7_a', color: 'blue', value: '7' }],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      turnIndex: 0,
+    });
+    const passed = drawCard(unplayableDrawRoom, 'p0@s.whatsapp.net');
+    expect(passed.keptTurn).toBe(false);
+    expect(passed.room.turnIndex).toBe(1);
+  });
 });

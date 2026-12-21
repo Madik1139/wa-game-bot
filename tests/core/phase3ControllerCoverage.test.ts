@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IncomingRateLimiter } from '../../src/adapter/commandParser.js';
 import { OutgoingQueue } from '../../src/adapter/outgoingQueue.js';
-import { UnoBotController, type MessageTransport } from '../../src/adapter/whatsapp.js';
+import { GameBotController, type MessageTransport } from '../../src/adapter/whatsapp.js';
 import type { BotIncomingContext, BotServices } from '../../src/core/botServices.js';
 import { GameRulesCache } from '../../src/core/rulesCache.js';
 import { CangkulanController } from '../../src/games/cangkulan/controller.js';
@@ -211,7 +211,7 @@ describe('Phase 3 Multi-Game Controller, Allowlist & RulesCache Coverage', () =>
     stats.close();
   });
 
-  it('enforces GROUP_ACCESS_MODE=allowlist end-to-end in UnoBotController', async () => {
+  it('enforces GROUP_ACCESS_MODE=allowlist end-to-end in GameBotController', async () => {
     process.env.GROUP_ACCESS_MODE = 'allowlist';
     process.env.ALLOWED_GROUP_JIDS = 'allowed@g.us';
 
@@ -222,7 +222,7 @@ describe('Phase 3 Multi-Game Controller, Allowlist & RulesCache Coverage', () =>
       }),
       sendSticker: vi.fn(async () => {}),
     };
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue: new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0 }),
       store: new RoomStore(),

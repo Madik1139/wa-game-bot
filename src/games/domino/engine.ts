@@ -327,15 +327,26 @@ export function leaveDominoSession(
   const nextHost =
     session.hostJid === playerJid ? humanRemaining[0].jid : session.hostJid;
 
+  const nextSession: DominoSession = {
+    ...session,
+    players: remaining,
+    hostJid: nextHost,
+    turnIndex: nextTurnIndex,
+    consecutivePasses: 0,
+    updatedAt: now,
+  };
+
+  if (isBoardDeadlocked(nextSession)) {
+    const deadlocked = resolveDeadlock(nextSession, now);
+    return {
+      session: deadlocked,
+      dissolved: false,
+      forfeitWinner: deadlocked.winResult,
+    };
+  }
+
   return {
-    session: {
-      ...session,
-      players: remaining,
-      hostJid: nextHost,
-      turnIndex: nextTurnIndex,
-      consecutivePasses: 0,
-      updatedAt: now,
-    },
+    session: nextSession,
     dissolved: false,
   };
 }

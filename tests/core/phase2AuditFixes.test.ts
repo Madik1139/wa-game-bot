@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiResponder } from '../../src/adapter/aiClient.js';
 import { IncomingRateLimiter } from '../../src/adapter/commandParser.js';
 import { OutgoingQueue } from '../../src/adapter/outgoingQueue.js';
-import { UnoBotController, type MessageTransport } from '../../src/adapter/whatsapp.js';
+import { GameBotController, type MessageTransport } from '../../src/adapter/whatsapp.js';
 import { formatMention } from '../../src/core/botIdentity.js';
 import { SessionStore, SessionStoreError } from '../../src/core/sessionStore.js';
 import { DominoController } from '../../src/games/domino/controller.js';
@@ -68,7 +68,7 @@ describe('Phase 2 Audit Regression Fixes', () => {
       sendSticker: vi.fn(async () => {}),
     };
 
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue: new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0 }),
       store: new RoomStore(),
@@ -148,7 +148,7 @@ describe('Phase 2 Audit Regression Fixes', () => {
 
   it('formats WhatsApp mentions properly and shows groupName in DM .hand / .kata', async () => {
     expect(formatMention('628123456789@s.whatsapp.net', 'Andi', false)).toBe('@628123456789');
-    expect(formatMention('bot_uno_1@bot.uno', 'Bot UNO 1', true)).toBe('*Bot UNO 1*');
+    expect(formatMention('bot_ai_1@bot.uno', 'Bot UNO 1', true)).toBe('*Bot UNO 1*');
     expect(formatMention('ucbot:1', 'Bot Detektif 1')).toBe('*Bot Detektif 1*');
 
     const sent: Array<{ jid: string; text: string; mentions?: string[] }> = [];
@@ -209,7 +209,7 @@ describe('Phase 2 Audit Regression Fixes', () => {
   it('gives contextual fallback for idle .tanya and polite notice on AI group cooldown', async () => {
     let now = 10_000;
     const sent: Array<{ jid: string; text: string }> = [];
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         sendText: vi.fn(async (jid, text) => {
           sent.push({ jid, text });

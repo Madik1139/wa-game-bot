@@ -135,4 +135,49 @@ describe('Undercover Pure Engine', () => {
     expect(guessRes.winningFaction).toBe('mr_white');
     expect(guessRes.session.phase).toBe('FINISHED');
   });
+
+  it('ends game for undercover when 0 civilians remain even with 2 undercovers + 1 mr_white, and resets consecutiveTies on elimination', () => {
+    let lobby = createUndercoverLobby('g2@g.us', 'u1', 'P1');
+    for (let i = 2; i <= 5; i++) {
+      lobby = joinUndercoverLobby(lobby, `u${i}`, `P${i}`);
+    }
+    const base = startUndercoverGame(lobby, PAIR, 'local', () => 0.5);
+
+    // Case 1: 0 civilians left (2 undercovers + 1 mr_white alive) -> undercover wins immediately
+    const zeroCivVoting = {
+      ...base,
+      phase: 'VOTING_PHASE' as const,
+      players: [
+        { jid: 'u1', name: 'P1', isBot: false, alive: true, role: 'civilian' as const, word: 'Kopi' },
+        { jid: 'u2', name: 'P2', isBot: false, alive: true, role: 'undercover' as const, word: 'Teh' },
+        { jid: 'u3', name: 'P3', isBot: false, alive: true, role: 'undercover' as const, word: 'Teh' },
+        { jid: 'u4', name: 'P4', isBot: false, alive: true, role: 'mr_white' as const },
+        { jid: 'u5', name: 'P5', isBot: false, alive: false, role: 'civilian' as const, word: 'Kopi' },
+      ],
+      votes: { u2: 'u1', u3: 'u1', u4: 'u1', u1: 'u2' },
+    };
+    const zeroCivResolved = resolveUndercoverVoting(zeroCivVoting, () => 0.5);
+    expect(zeroCivResolved.outcome).toBe('finished');
+    if (zeroCivResolved.outcome === 'finished') {
+      expect(zeroCivResolved.winningFaction).toBe('undercover');
+    }
+
+    // Case 2: 2 ties followed by an elimination resets consecutiveTies to 0
+    const afterTwoTies = {
+      ...base,
+      phase: 'VOTING_PHASE' as const,
+      consecutiveTies: 2,
+      players: [
+        { jid: 'u1', name: 'P1', isBot: false, alive: true, role: 'civilian' as const, word: 'Kopi' },
+        { jid: 'u2', name: 'P2', isBot: false, alive: true, role: 'civilian' as const, word: 'Kopi' },
+        { jid: 'u3', name: 'P3', isBot: false, alive: true, role: 'civilian' as const, word: 'Kopi' },
+        { jid: 'u4', name: 'P4', isBot: false, alive: true, role: 'undercover' as const, word: 'Teh' },
+        { jid: 'u5', name: 'P5', isBot: false, alive: true, role: 'civilian' as const, word: 'Kopi' },
+      ],
+      votes: { u1: 'u5', u2: 'u5', u3: 'u5', u4: 'u1', u5: 'u1' },
+    };
+    const elimRes = resolveUndercoverVoting(afterTwoTies, () => 0.5);
+    expect(elimRes.outcome).toBe('eliminated_continue');
+    expect(elimRes.session.consecutiveTies).toBe(0);
+  });
 });

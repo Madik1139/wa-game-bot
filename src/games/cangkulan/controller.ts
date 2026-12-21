@@ -289,6 +289,17 @@ export class CangkulanController implements GameModule {
           const drawRes = cangkulDrawOrPass(working, botJid, this.services.nowFn());
           working = drawRes.session;
           drawnCount = drawRes.drawnCards.length;
+          if (drawRes.action === 'picked_table') {
+            this.store.set(groupJid, working);
+            return {
+              type: 'picked_table' as const,
+              session: working,
+              botName: bot.name,
+              drawnCount,
+              pickedTableCards: drawRes.pickedTableCards ?? [],
+              resolvedTrick: drawRes.resolvedTrick,
+            };
+          }
           if (drawRes.action === 'passed') {
             this.store.set(groupJid, working);
             return {
@@ -349,10 +360,30 @@ export class CangkulanController implements GameModule {
         return;
       }
 
+      if (outcome.type === 'picked_table') {
+        const pickedText = outcome.pickedTableCards
+          .map(formatPlayingCard)
+          .join(', ');
+        const drawPrefix =
+          outcome.drawnCount > 0
+            ? `mencangkul *${outcome.drawnCount} kartu* hingga tumpukan habis, lalu `
+            : 'tidak punya kembang cocok (tumpukan habis) dan ';
+        const note = `🤖 *${outcome.botName}* ${drawPrefix}mengambil *${outcome.pickedTableCards.length} kartu di meja* (${pickedText})!`;
+        await this.announceTurnAndSchedule(
+          groupJid,
+          groupLabel,
+          note,
+          outcome.resolvedTrick,
+        );
+        return;
+      }
+
       if (outcome.type === 'passed') {
         const note =
           outcome.drawnCount > 0
-            ? `🤖 *${outcome.botName}* mencangkul *${outcome.drawnCount} kartu* hingga tumpukan habis dan lewat di putaran ini.`
+            ? outcome.session.drawPile.length > 0
+              ? `🤖 *${outcome.botName}* mencangkul *${outcome.drawnCount} kartu* tapi belum dapat kembangnya dan lewat di putaran ini.`
+              : `🤖 *${outcome.botName}* mencangkul *${outcome.drawnCount} kartu* hingga tumpukan habis dan lewat di putaran ini.`
             : `🤖 *${outcome.botName}* tidak punya kembang cocok (tumpukan habis) dan lewat.`;
         await this.announceTurnAndSchedule(
           groupJid,
@@ -424,6 +455,18 @@ export class CangkulanController implements GameModule {
           );
           working = drawRes.session;
           drawnCount = drawRes.drawnCards.length;
+          if (drawRes.action === 'picked_table') {
+            this.store.set(groupJid, working);
+            return {
+              type: 'picked_table' as const,
+              session: working,
+              playerName: player.name,
+              playerJid: player.jid,
+              drawnCount,
+              pickedTableCards: drawRes.pickedTableCards ?? [],
+              resolvedTrick: drawRes.resolvedTrick,
+            };
+          }
           if (drawRes.action === 'passed') {
             this.store.set(groupJid, working);
             return {
@@ -489,6 +532,23 @@ export class CangkulanController implements GameModule {
         );
       }
 
+      if (outcome.type === 'picked_table') {
+        const pickedText = outcome.pickedTableCards
+          .map(formatPlayingCard)
+          .join(', ');
+        const note =
+          outcome.drawnCount > 0
+            ? `⌛ Waktu *${outcome.playerName}* habis! Otomatis mencangkul ${outcome.drawnCount} kartu hingga habis lalu mengambil *${outcome.pickedTableCards.length} kartu di meja* (${pickedText}).`
+            : `⌛ Waktu *${outcome.playerName}* habis! Tumpukan habis, otomatis mengambil *${outcome.pickedTableCards.length} kartu di meja* (${pickedText}).`;
+        await this.announceTurnAndSchedule(
+          groupJid,
+          groupLabel,
+          note,
+          outcome.resolvedTrick,
+        );
+        return;
+      }
+
       if (outcome.type === 'passed') {
         const note =
           outcome.drawnCount > 0
@@ -546,7 +606,9 @@ export class CangkulanController implements GameModule {
     });
 
     const updatedPlayer = res.session.players.find((p) => p.jid === ctx.senderJid);
-    if (res.drawnCards.length > 0 && updatedPlayer && !updatedPlayer.isBot) {
+    const receivedCardsCount =
+      res.drawnCards.length + (res.pickedTableCards?.length ?? 0);
+    if (receivedCardsCount > 0 && updatedPlayer && !updatedPlayer.isBot) {
       await this.services.safeEnqueueDm(
         updatedPlayer.jid,
         updatedPlayer.name,
@@ -564,9 +626,27 @@ export class CangkulanController implements GameModule {
       return true;
     }
 
+    if (res.action === 'picked_table') {
+      const picked = res.pickedTableCards ?? [];
+      const pickedText = picked.map(formatPlayingCard).join(', ');
+      const pickupNote =
+        res.drawnCards.length > 0
+          ? `⛏️ *${ctx.senderName}* mencangkul *${res.drawnCards.length} kartu* hingga tumpukan habis, lalu mengambil *${picked.length} kartu di meja* (${pickedText})!`
+          : `🃏 *${ctx.senderName}* tidak punya kembang cocok (tumpukan habis) dan mengambil *${picked.length} kartu di meja* (${pickedText})!`;
+      await this.announceTurnAndSchedule(
+        groupJid,
+        groupLabel,
+        pickupNote,
+        res.resolvedTrick,
+      );
+      return true;
+    }
+
     const passNote =
       res.drawnCards.length > 0
-        ? `⛏️ *${ctx.senderName}* mencangkul *${res.drawnCards.length} kartu* sampai tumpukan habis tapi tidak dapat kembangnya — giliran lewat.`
+        ? res.session.drawPile.length > 0
+          ? `⛏️ *${ctx.senderName}* mencangkul *${res.drawnCards.length} kartu* tapi belum dapat kembangnya — giliran lewat.`
+          : `⛏️ *${ctx.senderName}* mencangkul *${res.drawnCards.length} kartu* sampai tumpukan habis tapi tidak dapat kembangnya — giliran lewat.`
         : `⏭️ *${ctx.senderName}* tidak punya kembang cocok (tumpukan habis) dan lewat.`;
 
     await this.announceTurnAndSchedule(

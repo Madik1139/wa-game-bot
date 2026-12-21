@@ -30,8 +30,10 @@ import { RoomStore, roomStore as defaultRoomStore } from '../store/roomStore.js'
 import type { StatsRepository } from '../store/statsRepository.js';
 import type { BotServices } from '../core/botServices.js';
 import { GameRegistry } from '../core/gameRegistry.js';
+import { AbcLimaDasarController } from '../games/abcLimaDasar/controller.js';
 import { CangkulanController } from '../games/cangkulan/controller.js';
 import { DominoController } from '../games/domino/controller.js';
+import { SambungKataController } from '../games/sambungKata/controller.js';
 import { TriviaController } from '../games/trivia/controller.js';
 import { TwentyQuestionsController } from '../games/twentyQuestions/controller.js';
 import { UndercoverController } from '../games/undercover/controller.js';
@@ -64,7 +66,7 @@ export interface IncomingMessageContext {
   isReplyingToBot?: boolean;
 }
 
-export interface UnoBotControllerOptions {
+export interface GameBotControllerOptions {
   transport: MessageTransport;
   queue?: OutgoingQueue;
   store?: RoomStore;
@@ -91,9 +93,9 @@ const DEFAULT_BOT_TURN_DELAY_MS = 1500;
 /**
  * Multi-game WhatsApp bot router & shared services facade.
  * Delegates game-specific logic to isolated GameModule plugins
- * (UNO, Domino, Cangkulan, Trivia, 20Q, Undercover).
+ * (UNO, Domino, Cangkulan, Trivia, 20Q, Undercover, Sambung Kata, ABC 5 Dasar).
  */
-export class UnoBotController {
+export class GameBotController {
   private readonly transport: MessageTransport;
   private readonly queue: OutgoingQueue;
   private readonly store: RoomStore;
@@ -106,7 +108,7 @@ export class UnoBotController {
   private readonly gameRegistry = new GameRegistry();
   private readonly unoController: UnoGameController;
 
-  constructor(options: UnoBotControllerOptions) {
+  constructor(options: GameBotControllerOptions) {
     this.transport = options.transport;
     this.queue = options.queue ?? new OutgoingQueue();
     this.store = options.store ?? defaultRoomStore;
@@ -164,6 +166,8 @@ export class UnoBotController {
     this.gameRegistry.register(new TriviaController(services));
     this.gameRegistry.register(new TwentyQuestionsController(services));
     this.gameRegistry.register(new UndercoverController(services));
+    this.gameRegistry.register(new SambungKataController(services));
+    this.gameRegistry.register(new AbcLimaDasarController(services));
   }
 
   /**
@@ -246,7 +250,7 @@ export class UnoBotController {
       const rank = this.stats?.getMinigamePlayerRank(senderJid, mod.id) ?? null;
       return formatPlayerRankMessage(rank, senderName, mod.displayName);
     }
-    return `❓ Game *${target}* tidak ditemukan. Gunakan \`${prefix}rank\` untuk semua game, atau \`${prefix}rank uno|domino|cangkulan|kuis|tebakkata|undercover\`.`;
+    return `❓ Game *${target}* tidak ditemukan. Gunakan \`${prefix}rank\` untuk semua game, atau \`${prefix}rank uno|domino|cangkulan|kuis|tebakkata|undercover|sambungkata|abc\`.`;
   }
 
   private resolveLeaderboardMessage(target?: string): string {
@@ -265,7 +269,7 @@ export class UnoBotController {
       const entries = this.stats?.getMinigameLeaderboard(mod.id, 10) ?? [];
       return formatLeaderboardMessage(entries, mod.displayName);
     }
-    return `❓ Game *${target}* tidak ditemukan. Gunakan \`${prefix}lb\` untuk semua game, atau \`${prefix}lb uno|domino|cangkulan|kuis|tebakkata|undercover\`.`;
+    return `❓ Game *${target}* tidak ditemukan. Gunakan \`${prefix}lb\` untuk semua game, atau \`${prefix}lb uno|domino|cangkulan|kuis|tebakkata|undercover|sambungkata|abc\`.`;
   }
 
   private handleAiQuestion(
@@ -477,6 +481,7 @@ export class UnoBotController {
           `• \`${prefix}rule uno\` (saat lobi UNO aktif)`,
           `• \`${prefix}rule domino\` | \`${prefix}rule cangkulan\``,
           `• \`${prefix}rule kuis\` | \`${prefix}rule tebakkata\` | \`${prefix}rule undercover\``,
+          `• \`${prefix}rule sambungkata\` | \`${prefix}rule abc\``,
         ].join('\n'),
       );
       return;
@@ -496,7 +501,7 @@ export class UnoBotController {
     ) {
       await this.enqueueText(
         ctx.chatJid,
-        `ℹ️ Belum ada permainan aktif di chat ini. Mulai game dulu dengan \`${prefix}uno\`, \`${prefix}domino\`, \`${prefix}cangkulan\`, \`${prefix}undercover\`, \`${prefix}kuis\`, atau \`${prefix}tebakkata\`.`,
+        `ℹ️ Belum ada permainan aktif di chat ini. Mulai game dulu dengan \`${prefix}uno\`, \`${prefix}domino\`, \`${prefix}cangkulan\`, \`${prefix}undercover\`, \`${prefix}kuis\`, \`${prefix}tebakkata\`, \`${prefix}sambungkata\`, atau \`${prefix}abc\`.`,
       );
       return;
     }
@@ -617,11 +622,11 @@ export async function startWhatsAppBot(
       })
     : undefined;
 
-  const controller = new UnoBotController({
+  const controller = new GameBotController({
     stats,
     aiClient,
     onError(context, err) {
-      logger.error({ err, context }, 'UnoBotController error');
+      logger.error({ err, context }, 'GameBotController error');
     },
     transport: {
       async sendText(jid, text, mentions) {
@@ -773,7 +778,7 @@ export async function startWhatsAppBot(
 
       if (connection === 'open') {
         attempt = 0;
-        logger.info('WA-UNO Bot connected to WhatsApp');
+        logger.info('WA Game Bot connected to WhatsApp');
         if (bufferFlushTimer) {
           clearTimeout(bufferFlushTimer);
         }

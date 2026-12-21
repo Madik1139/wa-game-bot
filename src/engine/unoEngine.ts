@@ -71,6 +71,7 @@ export interface DrawCardResult {
   player: Player;
   drawnCards: Card[];
   recycled: boolean;
+  keptTurn: boolean;
 }
 
 export interface CatchUnoResult {
@@ -264,14 +265,14 @@ export function canPlayCard(card: Card, topCard: Card): boolean {
   return card.color === activeColor || card.value === topCard.value;
 }
 
-import { BOT_JID_PREFIX } from '../core/botIdentity.js';
+import { BOT_JID_PREFIX, isBotJid } from '../core/botIdentity.js';
 export { BOT_JID_PREFIX };
 
 /**
  * Checks whether a player is an AI bot player.
  */
 export function isBotPlayer(player: Pick<Player, 'jid' | 'isBot'>): boolean {
-  return Boolean(player.isBot || player.jid.startsWith(BOT_JID_PREFIX));
+  return Boolean(player.isBot || isBotJid(player.jid));
 }
 
 /**
@@ -598,6 +599,78 @@ export function startGame(room: GameRoom, rng: () => number = Math.random): Game
   return nextRoom;
 }
 
+function applyContinueAfterWinEffects(
+  room: GameRoom,
+  removedIndex: number,
+  finishedPlayerJid: string,
+  cardValue: CardValue,
+  count: number,
+  rng: () => number,
+): {
+  room: GameRoom;
+  penalizedPlayer?: Player;
+  penaltyCards: Card[];
+  recycled: boolean;
+} {
+  let nextRoom = room;
+  nextRoom.players.splice(removedIndex, 1);
+  if (nextRoom.hostJid === finishedPlayerJid) {
+    const nextHost = nextRoom.players.find((p) => !isBotPlayer(p)) ?? nextRoom.players[0];
+    nextRoom.hostJid = nextHost.jid;
+  }
+
+  if (cardValue === 'reverse' && count % 2 === 1) {
+    nextRoom.direction = nextRoom.direction === 1 ? -1 : 1;
+  }
+
+  const remaining = nextRoom.players.length;
+  const firstNextIndex =
+    nextRoom.direction === 1
+      ? removedIndex % remaining
+      : (((removedIndex - 1) % remaining) + remaining) % remaining;
+
+  let penalizedPlayer: Player | undefined;
+  let penaltyCards: Card[] = [];
+  let recycled = false;
+
+  if (cardValue === 'skip') {
+    const effectiveSkips = Math.min(count, remaining - 1);
+    nextRoom.turnIndex = getNextTurnIndex(
+      firstNextIndex,
+      nextRoom.direction,
+      remaining,
+      effectiveSkips,
+    );
+  } else if (cardValue === 'draw2' || cardValue === 'wild_draw4') {
+    const drawAmount = (cardValue === 'draw2' ? 2 : 4) * count;
+    if (nextRoom.allowStacking) {
+      nextRoom.pendingDrawStack += drawAmount;
+      nextRoom.turnIndex = firstNextIndex;
+    } else {
+      const drawResult = drawCardsFromPile(nextRoom, drawAmount, rng);
+      nextRoom = drawResult.room;
+      recycled = drawResult.recycled;
+      penaltyCards = drawResult.drawn;
+      nextRoom.players[firstNextIndex].hand = sortHand([
+        ...nextRoom.players[firstNextIndex].hand,
+        ...penaltyCards.map(cloneCard),
+      ]);
+      nextRoom.players[firstNextIndex].calledUno = false;
+      penalizedPlayer = clonePlayer(nextRoom.players[firstNextIndex]);
+      nextRoom.turnIndex = getNextTurnIndex(firstNextIndex, nextRoom.direction, remaining, 1);
+    }
+  } else {
+    nextRoom.turnIndex = firstNextIndex;
+  }
+
+  return {
+    room: nextRoom,
+    penalizedPlayer,
+    penaltyCards,
+    recycled,
+  };
+}
+
 /**
  * Plays a card from the current player's hand, validates rules, and advances turn/effects.
  */
@@ -661,28 +734,22 @@ export function playCard(
     nextRoom.winnerJid = nextRoom.winnerJid ?? player.jid;
 
     if (rules.continueAfterWin && nextRoom.players.length > 2) {
-      const removedIndex = nextRoom.turnIndex;
-      nextRoom.players.splice(removedIndex, 1);
-      if (nextRoom.hostJid === player.jid) {
-        const nextHost = nextRoom.players.find((p) => !isBotPlayer(p)) ?? nextRoom.players[0];
-        nextRoom.hostJid = nextHost.jid;
-      }
-      if (playedCard.value === 'reverse') {
-        nextRoom.direction = nextRoom.direction === 1 ? -1 : 1;
-      }
-      const remaining = nextRoom.players.length;
-      if (nextRoom.direction === 1) {
-        nextRoom.turnIndex = removedIndex % remaining;
-      } else {
-        nextRoom.turnIndex = (((removedIndex - 1) % remaining) + remaining) % remaining;
-      }
-      nextRoom.updatedAt = Date.now();
+      const applied = applyContinueAfterWinEffects(
+        nextRoom,
+        nextRoom.turnIndex,
+        player.jid,
+        playedCard.value,
+        1,
+        rng,
+      );
+      applied.room.updatedAt = Date.now();
       return {
-        room: nextRoom,
+        room: applied.room,
         playedCard,
         finishedPlayer: finished,
-        penaltyCards: [],
-        recycled: false,
+        penalizedPlayer: applied.penalizedPlayer,
+        penaltyCards: applied.penaltyCards,
+        recycled: applied.recycled,
         handsRotated: false,
       };
     }
@@ -841,28 +908,22 @@ export function playComboCards(
     nextRoom.winnerJid = nextRoom.winnerJid ?? player.jid;
 
     if (rules.continueAfterWin && nextRoom.players.length > 2) {
-      const removedIndex = nextRoom.turnIndex;
-      nextRoom.players.splice(removedIndex, 1);
-      if (nextRoom.hostJid === player.jid) {
-        const nextHost = nextRoom.players.find((p) => !isBotPlayer(p)) ?? nextRoom.players[0];
-        nextRoom.hostJid = nextHost.jid;
-      }
-      if (sharedValue === 'reverse' && playedCards.length % 2 === 1) {
-        nextRoom.direction = nextRoom.direction === 1 ? -1 : 1;
-      }
-      const remaining = nextRoom.players.length;
-      if (nextRoom.direction === 1) {
-        nextRoom.turnIndex = removedIndex % remaining;
-      } else {
-        nextRoom.turnIndex = (((removedIndex - 1) % remaining) + remaining) % remaining;
-      }
-      nextRoom.updatedAt = Date.now();
+      const applied = applyContinueAfterWinEffects(
+        nextRoom,
+        nextRoom.turnIndex,
+        player.jid,
+        sharedValue,
+        playedCards.length,
+        rng,
+      );
+      applied.room.updatedAt = Date.now();
       return {
-        room: nextRoom,
+        room: applied.room,
         playedCards,
         finishedPlayer: finished,
-        penaltyCards: [],
-        recycled: false,
+        penalizedPlayer: applied.penalizedPlayer,
+        penaltyCards: applied.penaltyCards,
+        recycled: applied.recycled,
         handsRotated: false,
       };
     }
@@ -881,8 +942,11 @@ export function playComboCards(
   let handsRotated = false;
   let swappedWith: Player | undefined;
   if (sharedValue === '0' && rules.zeroRotate) {
-    rotateHands(nextRoom.players, nextRoom.direction, playedCards.length);
-    handsRotated = true;
+    const effectiveSteps = playedCards.length % nextRoom.players.length;
+    if (effectiveSteps !== 0) {
+      rotateHands(nextRoom.players, nextRoom.direction, effectiveSteps);
+      handsRotated = true;
+    }
   } else if (sharedValue === '7' && rules.sevenSwap && playedCards.length % 2 === 1) {
     swappedWith = swapWithFewestCardsOpponent(nextRoom, nextRoom.turnIndex);
   }
@@ -895,8 +959,8 @@ export function playComboCards(
 
   if (sharedValue === 'reverse') {
     if (playerCount === 2) {
-      const steps = count % 2 === 1 ? 2 : 1;
-      nextRoom.turnIndex = getNextTurnIndex(nextRoom.turnIndex, nextRoom.direction, playerCount, steps);
+      // With 2 players, reverse acts like skip (never skips self on combo)
+      nextRoom.turnIndex = getNextTurnIndex(nextRoom.turnIndex, nextRoom.direction, playerCount, 2);
     } else {
       if (count % 2 === 1) {
         nextRoom.direction = nextRoom.direction === 1 ? -1 : 1;
@@ -904,11 +968,12 @@ export function playComboCards(
       nextRoom.turnIndex = getNextTurnIndex(nextRoom.turnIndex, nextRoom.direction, playerCount, 1);
     }
   } else if (sharedValue === 'skip') {
+    const effectiveSkips = Math.min(count, playerCount - 1);
     nextRoom.turnIndex = getNextTurnIndex(
       nextRoom.turnIndex,
       nextRoom.direction,
       playerCount,
-      count + 1,
+      effectiveSkips + 1,
     );
   } else if (sharedValue === 'draw2' || sharedValue === 'wild_draw4') {
     const drawAmount = (sharedValue === 'draw2' ? 2 : 4) * count;
@@ -946,12 +1011,13 @@ export function playComboCards(
 }
 
 /**
- * Draws card(s) for the current player and advances the turn.
+ * Draws card(s) for the current player and advances the turn (unless drawUntilPlayable finds a playable card).
  */
 export function drawCard(
   room: GameRoom,
   playerJid: string,
   rng: () => number = Math.random,
+  options?: { forceAdvanceTurn?: boolean },
 ): DrawCardResult {
   if (room.status !== 'PLAYING') {
     throw new UnoEngineError('ROOM_NOT_PLAYING');
@@ -967,6 +1033,7 @@ export function drawCard(
   let nextRoom = cloneRoom(room);
   const drawnCards: Card[] = [];
   let recycled = false;
+  let foundPlayable = false;
 
   if (room.pendingDrawStack === 0 && rules.drawUntilPlayable) {
     const MAX_DRAW_UNTIL_PLAYABLE = 10;
@@ -978,6 +1045,7 @@ export function drawCard(
       const card = step.drawn[0];
       drawnCards.push(card);
       if (!topCard || canPlayCard(card, topCard)) {
+        foundPlayable = true;
         break;
       }
     }
@@ -989,6 +1057,7 @@ export function drawCard(
     recycled = drawResult.recycled;
   }
 
+  const keptTurn = foundPlayable && !options?.forceAdvanceTurn;
   const player = nextRoom.players[nextRoom.turnIndex];
   player.hand = sortHand([
     ...player.hand,
@@ -996,12 +1065,14 @@ export function drawCard(
   ]);
   player.calledUno = false;
   nextRoom.pendingDrawStack = 0;
-  nextRoom.turnIndex = getNextTurnIndex(
-    nextRoom.turnIndex,
-    nextRoom.direction,
-    nextRoom.players.length,
-    1,
-  );
+  if (!keptTurn) {
+    nextRoom.turnIndex = getNextTurnIndex(
+      nextRoom.turnIndex,
+      nextRoom.direction,
+      nextRoom.players.length,
+      1,
+    );
+  }
   nextRoom.updatedAt = Date.now();
 
   return {
@@ -1009,6 +1080,7 @@ export function drawCard(
     player: clonePlayer(player),
     drawnCards,
     recycled,
+    keptTurn,
   };
 }
 

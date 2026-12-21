@@ -301,14 +301,16 @@ export function formatHelpMessage(prefix = process.env.BOT_PREFIX || '.'): strin
   return [
     '🎮 *PANDUAN PERINTAH WA GAME BOT*',
     '',
-    '🕹️ *Daftar Game (6 Permainan)*',
+    '🕹️ *Daftar Game (8 Permainan)*',
     `1. *${prefix}uno* — UNO (Grup, 2–10 pemain)`,
     `2. *${prefix}domino* / *${prefix}gaple* — Domino Gaple (Grup, 2–4)`,
     `3. *${prefix}cangkulan* / *${prefix}remi* — Remi Cangkulan (Grup, 2–6)`,
     `4. *${prefix}kuis* [topik] — Kuis Trivia AI (Grup & DM)`,
     `5. *${prefix}tebakkata* / *${prefix}tk* — 20 Pertanyaan AI (Grup & DM)`,
     `6. *${prefix}undercover* / *${prefix}uc* — Undercover / Mr. White (Grup, min 3)`,
-    `_Detail tiap game: *${prefix}help <nama_game>* (contoh: *${prefix}help uno*, *${prefix}help domino*)_`,
+    `7. *${prefix}sambungkata* / *${prefix}sk* — Sambung Kata (Grup, 2–10)`,
+    `8. *${prefix}abc* / *${prefix}abc5dasar* — ABC 5 Dasar (Grup, 2–10)`,
+    `_Detail tiap game: *${prefix}help <nama_game>* (contoh: *${prefix}help uno*, *${prefix}help sambungkata*, *${prefix}help abc*)_`,
     '',
     '📌 *Perintah Lobi & Game*',
     `• *${prefix}join* (${prefix}j) — Gabung meja / lobi`,
@@ -336,7 +338,7 @@ export function formatDmGreetingMessage(
   return [
     `👋 Halo *${senderName}*! Saya *WA Game Bot*.`,
     '',
-    'Saya adalah bot multi-game & asisten AI di WhatsApp (UNO, Domino, Remi Cangkulan, Kuis Trivia, Tebak Kata, dan Undercover). Kartu atau peran rahasiamu saat main di grup akan dikirim lewat DM ini.',
+    'Saya adalah bot multi-game & asisten AI di WhatsApp (UNO, Domino, Remi Cangkulan, Kuis Trivia, Tebak Kata, Undercover, Sambung Kata, dan ABC 5 Dasar). Kartu atau peran rahasiamu saat main di grup akan dikirim lewat DM ini.',
     '',
     `• Ketik *${prefix}help* untuk melihat semua permainan & perintah`,
     `• Ketik *${prefix}kuis* atau *${prefix}tebakkata* untuk main solo, atau *reply chat bot* untuk ngobrol dengan AI`,
@@ -350,7 +352,7 @@ export function formatGroupMentionMessage(
   return [
     `🎮 Halo *${senderName}*! *WA Game Bot* siap menemani grup ini.`,
     '',
-    `• Mulai main: *${prefix}uno*, *${prefix}domino*, *${prefix}cangkulan*, *${prefix}undercover*, *${prefix}kuis*, atau *${prefix}tebakkata*`,
+    `• Mulai main: *${prefix}uno*, *${prefix}domino*, *${prefix}cangkulan*, *${prefix}undercover*, *${prefix}kuis*, *${prefix}tebakkata*, *${prefix}sambungkata*, atau *${prefix}abc*`,
     `• Ketik *${prefix}help* untuk panduan lengkap, atau *${prefix}ai <tanya>* / *reply chat bot* untuk tanya AI`,
   ].join('\n');
 }
@@ -361,9 +363,9 @@ export function formatGroupWelcomeMessage(
   return [
     '🎮 *Halo semuanya! WA Game Bot telah bergabung!*',
     '',
-    'Siap seru-seruan bareng di grup ini? Tersedia 6 game (*UNO*, *Domino*, *Remi Cangkulan*, *Kuis Trivia*, *Tebak Kata*, *Undercover*) plus asisten AI!',
+    'Siap seru-seruan bareng di grup ini? Tersedia 8 game (*UNO*, *Domino*, *Remi Cangkulan*, *Kuis Trivia*, *Tebak Kata*, *Undercover*, *Sambung Kata*, *ABC 5 Dasar*) plus asisten AI!',
     '',
-    `• Mulai cepat: *${prefix}uno*, *${prefix}domino*, *${prefix}cangkulan*, *${prefix}kuis*, *${prefix}tebakkata*, atau *${prefix}undercover*`,
+    `• Mulai cepat: *${prefix}uno*, *${prefix}domino*, *${prefix}cangkulan*, *${prefix}kuis*, *${prefix}tebakkata*, *${prefix}undercover*, *${prefix}sambungkata*, atau *${prefix}abc*`,
     `• Ketik *${prefix}help* untuk panduan lengkap semua perintah`,
   ].join('\n');
 }

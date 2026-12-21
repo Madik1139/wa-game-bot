@@ -129,7 +129,7 @@ export class AiAssistantService {
 
   isBotOrGamePrompt(prompt: string): boolean {
     if (!prompt) return false;
-    return /\b(game|games|permainan|main|bermain|uno|uno!|domino|gaple|cangkulan|cangkul|remi|bot|perintah|aturan|rule|rules|kartu|batu|combo|rank|leaderboard|lb|top|lobi|lobby|giliran|wild|draw|hint|saran|addbot|delbot|catch|help|menu|statistik|poin|skor|kuis|trivia|tebakkata|20q|undercover|mr\.?\s*white|clue|vote)\b/i.test(
+    return /\b(game|games|permainan|main|bermain|uno|uno!|domino|gaple|cangkulan|cangkul|remi|bot|perintah|aturan|rule|rules|kartu|batu|combo|rank|leaderboard|lb|top|lobi|lobby|giliran|wild|draw|hint|saran|addbot|delbot|catch|help|menu|statistik|poin|skor|kuis|trivia|tebakkata|20q|undercover|mr\.?\s*white|clue|vote|sambung\s*kata|sambungkata|wordchain|abc|5\s*dasar|5dasar|jari|huruf)\b/i.test(
       prompt,
     );
   }
@@ -166,7 +166,9 @@ export class AiAssistantService {
         `4) Undercover / Mr. White (Grup, min 3 pemain): ${p}undercover/${p}uc [tema], ${p}join, ${p}addbot, ${p}start (1 DM kata rahasia), ${p}clue <teks>, ${p}vote <nomor>, ${p}tebak <kata> (khusus Mr. White), ${p}kata (DM), ${p}stop.`,
         `5) Domino / Gaple (Grup, 2-4 pemain): ${p}domino/${p}gaple, ${p}join, ${p}addbot [1-3], ${p}start (7 batu via DM), ${p}1/${p}1 kiri/${p}1 kanan/${p}3-5 (buang batu), ${p}pass/${p}draw, ${p}hand, ${p}meja, ${p}stop.`,
         `6) Remi Cangkulan (Grup, 2-6 pemain): ${p}cangkulan/${p}remi [5-7], ${p}join, ${p}addbot [1-5], ${p}start (kartu via DM), ${p}1/${p}as sekop (ikut kembang, kartu tertinggi tentukan kembang berikutnya), ${p}cangkul/${p}d, ${p}hand, ${p}meja, ${p}stop.`,
-        `Umum: ${p}help [uno|domino|cangkulan|kuis|tebakkata|undercover], ${p}rule [game] (atur aturan tiap game), ${p}rank [game] (default semua game), ${p}lb [game] (default semua game), ${p}ai <tanya> (${p}ai reset).`,
+        `7) Sambung Kata (Grup, 2-10 pemain): ${p}sambungkata/${p}sk, ${p}join, ${p}addbot [1-3], ${p}start, sambung kata dengan ${p}<kata> atau ${p}kata <kata>, ${p}status, ${p}leave, ${p}stop.`,
+        `8) ABC 5 Dasar (Grup, 2-10 pemain): ${p}abc/${p}abc5dasar/${p}5dasar [ronde], ${p}join, ${p}addbot [1-3], ${p}start, setor jari ${p}1-${p}10/${p}jari <1-10> (penentu huruf A-Z), jawab ${p}<kata>/${p}jawab <kata>, ${p}skip, ${p}stop.`,
+        `Umum: ${p}help [uno|domino|cangkulan|kuis|tebakkata|undercover|sambungkata|abc], ${p}rule [game] (atur aturan tiap game), ${p}rank [game] (default semua game), ${p}lb [game] (default semua game), ${p}ai <tanya> (${p}ai reset).`,
         `Lokasi chat: ${isGroup ? 'GRUP' : 'DM PRIBADI'}`,
       );
 

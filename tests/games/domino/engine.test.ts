@@ -254,5 +254,31 @@ describe('Domino Engine', () => {
     const left = leaveDominoSession(started, 'u1', 300);
     expect(left.forfeitWinner?.winnerJid).toBe('u2');
     expect(left.session.phase).toBe('FINISHED');
+
+    // Leaving mid-game when only the leaving player had a playable tile triggers immediate deadlock resolution
+    const deadlockLeaveSession: DominoSession = {
+      groupJid: 'g2@g.us',
+      hostJid: 'u1',
+      phase: 'PLAYING',
+      players: [
+        { jid: 'u1', name: 'Andi', isBot: false, hand: [{ id: '3-5', left: 3, right: 5 }] },
+        { jid: 'u2', name: 'Budi', isBot: false, hand: [{ id: '1-2', left: 1, right: 2 }] }, // 3 pips
+        { jid: 'u3', name: 'Citra', isBot: false, hand: [{ id: '5-6', left: 5, right: 6 }] }, // 11 pips
+      ],
+      boneyard: [],
+      board: [{ id: '3-4', left: 3, right: 4 }],
+      leftEnd: 3,
+      rightEnd: 4,
+      turnIndex: 0,
+      turnCount: 4,
+      consecutivePasses: 0,
+      isProcessing: false,
+      createdAt: 100,
+      updatedAt: 100,
+    };
+    const leftDeadlock = leaveDominoSession(deadlockLeaveSession, 'u1', 400);
+    expect(leftDeadlock.session.phase).toBe('FINISHED');
+    expect(leftDeadlock.forfeitWinner?.reason).toBe('deadlock');
+    expect(leftDeadlock.forfeitWinner?.winnerJid).toBe('u2');
   });
 });

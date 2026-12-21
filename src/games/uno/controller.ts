@@ -183,6 +183,15 @@ export class UnoGameController implements GameModule {
     return this.services.safeEnqueueDm(playerJid, playerName, text, fallbackGroupJid);
   }
 
+  private formatPenaltyNotice(player: Player, cardCount: number): string {
+    const label = isBotPlayer(player) ? `*${player.name}*` : `*@${player.name}*`;
+    return `💥 ${label} terkena hukuman dan menarik *+${cardCount} kartu*!`;
+  }
+
+  private uniqueMentions(jids: Array<string | undefined>): string[] {
+    return Array.from(new Set(jids.filter((j): j is string => Boolean(j))));
+  }
+
   private clearBotTurnTimer(groupJid: string): void {
     const existing = this.botTimers.get(groupJid);
     if (existing) {
@@ -1013,12 +1022,39 @@ export class UnoGameController implements GameModule {
           }
 
           if (result.finishedPlayer) {
-            const rank = result.room.finishedPlayers?.length ?? 1;
-            const topCard = result.room.discardPile[result.room.discardPile.length - 1];
+            const finalRoom = autoStackDraw ? autoStackDraw.room : result.room;
+            if (result.penalizedPlayer) {
+              await this.safeEnqueueDm(
+                result.penalizedPlayer.jid,
+                result.penalizedPlayer.name,
+                formatHandDmMessage(groupLabel, result.penalizedPlayer.hand),
+                groupJid,
+              );
+            }
+            if (autoStackDraw) {
+              await this.safeEnqueueDm(
+                autoStackDraw.player.jid,
+                autoStackDraw.player.name,
+                formatHandDmMessage(groupLabel, autoStackDraw.player.hand),
+                groupJid,
+              );
+            }
+            const rank = finalRoom.finishedPlayers?.length ?? 1;
+            const topCard = finalRoom.discardPile[finalRoom.discardPile.length - 1];
+            const extraNotice = autoStackDraw
+              ? `\n💥 *@${autoStackDraw.player.name}* tidak memiliki kartu penumpuk dan otomatis menarik *+${autoStackDraw.drawnCards.length} kartu*!`
+              : result.penalizedPlayer && result.penaltyCards.length > 0
+                ? `\n${this.formatPenaltyNotice(result.penalizedPlayer, result.penaltyCards.length)}`
+                : '';
             await this.enqueueText(
               groupJid,
-              `🎉 *JUARA #${rank}!* *@${result.finishedPlayer.name}* menghabiskan kartunya lewat combo!\nPermainan lanjut untuk *${result.room.players.length} pemain* tersisa.\n\n${formatTurnMessage(result.room, topCard)}`,
-              [result.finishedPlayer.jid, result.room.players[result.room.turnIndex].jid],
+              `🎉 *JUARA #${rank}!* *@${result.finishedPlayer.name}* menghabiskan kartunya lewat combo!\nPermainan lanjut untuk *${finalRoom.players.length} pemain* tersisa.${extraNotice}\n\n${formatTurnMessage(finalRoom, topCard)}`,
+              this.uniqueMentions([
+                result.finishedPlayer.jid,
+                autoStackDraw?.player.jid,
+                result.penalizedPlayer?.jid,
+                finalRoom.players[finalRoom.turnIndex].jid,
+              ]),
             );
             this.scheduleTurnWatchdog(groupJid, groupLabel);
             return true;
@@ -1060,6 +1096,9 @@ export class UnoGameController implements GameModule {
                   formatHandDmMessage(groupLabel, target.hand),
                   groupJid,
                 );
+                if (target.hand.length === 1) {
+                  await this.enqueueText(groupJid, formatOneCardWarning(target), [target.jid]);
+                }
               }
             }
 
@@ -1084,7 +1123,11 @@ export class UnoGameController implements GameModule {
             await this.enqueueText(
               groupJid,
               `🔥 *@${ctx.senderName}* combo *${result.playedCards.length} kartu*!\n💥 *@${autoStackDraw.player.name}* tidak memiliki kartu penumpuk dan otomatis menarik *+${autoStackDraw.drawnCards.length} kartu*!\n\n${formatTurnMessage(finalRoom, topCard)}`,
-              [autoStackDraw.player.jid, finalRoom.players[finalRoom.turnIndex].jid],
+              this.uniqueMentions([
+                ctx.senderJid,
+                autoStackDraw.player.jid,
+                finalRoom.players[finalRoom.turnIndex].jid,
+              ]),
             );
             this.scheduleTurnWatchdog(groupJid, groupLabel);
             return true;
@@ -1096,12 +1139,19 @@ export class UnoGameController implements GameModule {
             : result.swappedWith
               ? `🔀 *KARTU 7!* *@${ctx.senderName}* bertukar kartu dengan *@${result.swappedWith.name}*! Cek DM untuk kartu barumu.\n\n`
               : '';
-          const mentions = result.swappedWith
-            ? [ctx.senderJid, result.swappedWith.jid, finalRoom.players[finalRoom.turnIndex].jid]
-            : [ctx.senderJid, finalRoom.players[finalRoom.turnIndex].jid];
+          const penaltyNotice =
+            result.penalizedPlayer && result.penaltyCards.length > 0
+              ? `${this.formatPenaltyNotice(result.penalizedPlayer, result.penaltyCards.length)}\n\n`
+              : '';
+          const mentions = this.uniqueMentions([
+            ctx.senderJid,
+            result.swappedWith?.jid,
+            result.penalizedPlayer?.jid,
+            finalRoom.players[finalRoom.turnIndex].jid,
+          ]);
           await this.enqueueText(
             groupJid,
-            `🔥 *@${ctx.senderName}* combo *${result.playedCards.length} kartu*!\n${rotateNotice}${formatTurnMessage(finalRoom, topCard)}`,
+            `🔥 *@${ctx.senderName}* combo *${result.playedCards.length} kartu*!\n${rotateNotice}${penaltyNotice}${formatTurnMessage(finalRoom, topCard)}`,
             mentions,
           );
           await this.maybeSendAiCommentary(
@@ -1227,12 +1277,39 @@ export class UnoGameController implements GameModule {
           }
 
           if (result.finishedPlayer) {
-            const rank = result.room.finishedPlayers?.length ?? 1;
-            const topCard = result.room.discardPile[result.room.discardPile.length - 1];
+            const finalRoom = autoStackDraw ? autoStackDraw.room : result.room;
+            if (result.penalizedPlayer) {
+              await this.safeEnqueueDm(
+                result.penalizedPlayer.jid,
+                result.penalizedPlayer.name,
+                formatHandDmMessage(groupLabel, result.penalizedPlayer.hand),
+                groupJid,
+              );
+            }
+            if (autoStackDraw) {
+              await this.safeEnqueueDm(
+                autoStackDraw.player.jid,
+                autoStackDraw.player.name,
+                formatHandDmMessage(groupLabel, autoStackDraw.player.hand),
+                groupJid,
+              );
+            }
+            const rank = finalRoom.finishedPlayers?.length ?? 1;
+            const topCard = finalRoom.discardPile[finalRoom.discardPile.length - 1];
+            const extraNotice = autoStackDraw
+              ? `\n💥 *@${autoStackDraw.player.name}* tidak memiliki kartu penumpuk dan otomatis menarik *+${autoStackDraw.drawnCards.length} kartu*!`
+              : result.penalizedPlayer && result.penaltyCards.length > 0
+                ? `\n${this.formatPenaltyNotice(result.penalizedPlayer, result.penaltyCards.length)}`
+                : '';
             await this.enqueueText(
               groupJid,
-              `🎉 *JUARA #${rank}!* *@${result.finishedPlayer.name}* telah menghabiskan kartunya!\nPermainan lanjut untuk *${result.room.players.length} pemain* tersisa.\n\n${formatTurnMessage(result.room, topCard)}`,
-              [result.finishedPlayer.jid, result.room.players[result.room.turnIndex].jid],
+              `🎉 *JUARA #${rank}!* *@${result.finishedPlayer.name}* telah menghabiskan kartunya!\nPermainan lanjut untuk *${finalRoom.players.length} pemain* tersisa.${extraNotice}\n\n${formatTurnMessage(finalRoom, topCard)}`,
+              this.uniqueMentions([
+                result.finishedPlayer.jid,
+                autoStackDraw?.player.jid,
+                result.penalizedPlayer?.jid,
+                finalRoom.players[finalRoom.turnIndex].jid,
+              ]),
             );
             this.scheduleTurnWatchdog(groupJid, groupLabel);
             return true;
@@ -1274,6 +1351,9 @@ export class UnoGameController implements GameModule {
                   formatHandDmMessage(groupLabel, target.hand),
                   groupJid,
                 );
+                if (target.hand.length === 1) {
+                  await this.enqueueText(groupJid, formatOneCardWarning(target), [target.jid]);
+                }
               }
             }
 
@@ -1317,12 +1397,19 @@ export class UnoGameController implements GameModule {
             : result.swappedWith
               ? `🔀 *KARTU 7!* *@${ctx.senderName}* bertukar kartu dengan *@${result.swappedWith.name}*! Cek DM untuk kartu barumu.\n\n`
               : '';
-          const mentions = result.swappedWith
-            ? [ctx.senderJid, result.swappedWith.jid, finalRoom.players[finalRoom.turnIndex].jid]
-            : [finalRoom.players[finalRoom.turnIndex].jid];
+          const penaltyNotice =
+            result.penalizedPlayer && result.penaltyCards.length > 0
+              ? `${this.formatPenaltyNotice(result.penalizedPlayer, result.penaltyCards.length)}\n\n`
+              : '';
+          const mentions = this.uniqueMentions([
+            result.swappedWith ? ctx.senderJid : undefined,
+            result.swappedWith?.jid,
+            result.penalizedPlayer?.jid,
+            finalRoom.players[finalRoom.turnIndex].jid,
+          ]);
           await this.enqueueText(
             groupJid,
-            `${rotateNotice}${formatTurnMessage(finalRoom, topCard)}`,
+            `${rotateNotice}${penaltyNotice}${formatTurnMessage(finalRoom, topCard)}`,
             mentions,
           );
           if (result.playedCard.value === 'wild_draw4') {
@@ -1361,9 +1448,12 @@ export class UnoGameController implements GameModule {
           );
           const topCard =
             result.room.discardPile[result.room.discardPile.length - 1];
+          const drawSummary = result.keptTurn
+            ? `🃏 *${result.player.name}* menarik ${result.drawnCards.length} kartu dan menemukan kartu yang cocok! Silakan mainkan kartumu.`
+            : `🃏 *${result.player.name}* menarik ${result.drawnCards.length} kartu.`;
           await this.enqueueText(
             groupJid,
-            `🃏 *${result.player.name}* menarik ${result.drawnCards.length} kartu.\n\n${formatTurnMessage(result.room, topCard)}`,
+            `${drawSummary}\n\n${formatTurnMessage(result.room, topCard)}`,
             [result.room.players[result.room.turnIndex].jid],
           );
           this.scheduleTurnWatchdog(groupJid, groupLabel);
@@ -1698,9 +1788,12 @@ export class UnoGameController implements GameModule {
       if (outcome.mode === 'draw') {
         const result = outcome.drawRes;
         const topCard = result.room.discardPile[result.room.discardPile.length - 1];
+        const drawSummary = result.keptTurn
+          ? `🤖 *${outcome.botName}* menarik ${result.drawnCards.length} kartu dan menemukan kartu yang cocok!`
+          : `🤖 *${outcome.botName}* menarik ${result.drawnCards.length} kartu.`;
         await this.enqueueText(
           groupJid,
-          `🤖 *${outcome.botName}* menarik ${result.drawnCards.length} kartu.\n\n${formatTurnMessage(result.room, topCard)}`,
+          `${drawSummary}\n\n${formatTurnMessage(result.room, topCard)}`,
           [result.room.players[result.room.turnIndex].jid],
         );
         this.scheduleTurnWatchdog(groupJid, groupLabel);
@@ -1738,12 +1831,37 @@ export class UnoGameController implements GameModule {
       }
 
       if (playRes.finishedPlayer) {
-        const rank = playRes.room.finishedPlayers?.length ?? 1;
-        const topCard = playRes.room.discardPile[playRes.room.discardPile.length - 1];
+        if (playRes.penalizedPlayer) {
+          await this.safeEnqueueDm(
+            playRes.penalizedPlayer.jid,
+            playRes.penalizedPlayer.name,
+            formatHandDmMessage(groupLabel, playRes.penalizedPlayer.hand),
+            groupJid,
+          );
+        }
+        if (autoStackDraw) {
+          await this.safeEnqueueDm(
+            autoStackDraw.player.jid,
+            autoStackDraw.player.name,
+            formatHandDmMessage(groupLabel, autoStackDraw.player.hand),
+            groupJid,
+          );
+        }
+        const rank = finalRoom.finishedPlayers?.length ?? 1;
+        const topCard = finalRoom.discardPile[finalRoom.discardPile.length - 1];
+        const extraNotice = autoStackDraw
+          ? `\n💥 *@${autoStackDraw.player.name}* tidak memiliki kartu penumpuk dan otomatis menarik *+${autoStackDraw.drawnCards.length} kartu*!`
+          : playRes.penalizedPlayer && playRes.penaltyCards.length > 0
+            ? `\n${this.formatPenaltyNotice(playRes.penalizedPlayer, playRes.penaltyCards.length)}`
+            : '';
         await this.enqueueText(
           groupJid,
-          `🤖 *${botName}* memainkan *${formatCardLabel(playRes.playedCard)}*!\n🎉 *JUARA #${rank}!* *${playRes.finishedPlayer.name}* menghabiskan kartunya!\n\n${formatTurnMessage(playRes.room, topCard)}`,
-          [playRes.room.players[playRes.room.turnIndex].jid],
+          `🤖 *${botName}* memainkan *${formatCardLabel(playRes.playedCard)}*!\n🎉 *JUARA #${rank}!* *${playRes.finishedPlayer.name}* menghabiskan kartunya!${extraNotice}\n\n${formatTurnMessage(finalRoom, topCard)}`,
+          this.uniqueMentions([
+            autoStackDraw?.player.jid,
+            playRes.penalizedPlayer?.jid,
+            finalRoom.players[finalRoom.turnIndex].jid,
+          ]),
         );
         this.scheduleTurnWatchdog(groupJid, groupLabel);
         return;
@@ -1771,6 +1889,9 @@ export class UnoGameController implements GameModule {
               formatHandDmMessage(groupLabel, target.hand),
               groupJid,
             );
+            if (target.hand.length === 1 && !isBotPlayer(target)) {
+              await this.enqueueText(groupJid, formatOneCardWarning(target), [target.jid]);
+            }
           }
         }
         if (playRes.penalizedPlayer) {
@@ -1814,13 +1935,19 @@ export class UnoGameController implements GameModule {
         : playRes.swappedWith
           ? `🔀 *KARTU 7!* *${botName}* bertukar kartu dengan *@${playRes.swappedWith.name}*! Cek DM untuk kartu barumu.\n`
           : '';
-      const mentions = playRes.swappedWith
-        ? [playRes.swappedWith.jid, finalRoom.players[finalRoom.turnIndex].jid]
-        : [finalRoom.players[finalRoom.turnIndex].jid];
+      const penaltyNotice =
+        playRes.penalizedPlayer && playRes.penaltyCards.length > 0
+          ? `${this.formatPenaltyNotice(playRes.penalizedPlayer, playRes.penaltyCards.length)}\n`
+          : '';
+      const mentions = this.uniqueMentions([
+        playRes.swappedWith?.jid,
+        playRes.penalizedPlayer?.jid,
+        finalRoom.players[finalRoom.turnIndex].jid,
+      ]);
 
       await this.enqueueText(
         groupJid,
-        `🤖 *${botName}* memainkan *${formatCardLabel(playRes.playedCard)}*!\n${unoNotice}${rotateNotice}\n${formatTurnMessage(finalRoom, topCard)}`,
+        `🤖 *${botName}* memainkan *${formatCardLabel(playRes.playedCard)}*!\n${unoNotice}${rotateNotice}${penaltyNotice}\n${formatTurnMessage(finalRoom, topCard)}`,
         mentions,
       );
       if (playRes.playedCard.value === 'wild_draw4' || botCalledUno) {
@@ -1896,7 +2023,9 @@ export class UnoGameController implements GameModule {
           }
         }
 
-        const drawRes = drawCard(room, timedOutPlayerJid);
+        const drawRes = drawCard(room, timedOutPlayerJid, undefined, {
+          forceAdvanceTurn: true,
+        });
         this.store.setRoom(drawRes.room);
         return { mode: 'auto_draw' as const, drawRes };
       });
@@ -1953,12 +2082,39 @@ export class UnoGameController implements GameModule {
       }
 
       if (playRes.finishedPlayer) {
-        const rank = playRes.room.finishedPlayers?.length ?? 1;
-        const topCard = playRes.room.discardPile[playRes.room.discardPile.length - 1];
+        const finalRoom = autoStackDraw ? autoStackDraw.room : playRes.room;
+        if (playRes.penalizedPlayer) {
+          await this.safeEnqueueDm(
+            playRes.penalizedPlayer.jid,
+            playRes.penalizedPlayer.name,
+            formatHandDmMessage(groupLabel, playRes.penalizedPlayer.hand),
+            groupJid,
+          );
+        }
+        if (autoStackDraw) {
+          await this.safeEnqueueDm(
+            autoStackDraw.player.jid,
+            autoStackDraw.player.name,
+            formatHandDmMessage(groupLabel, autoStackDraw.player.hand),
+            groupJid,
+          );
+        }
+        const rank = finalRoom.finishedPlayers?.length ?? 1;
+        const topCard = finalRoom.discardPile[finalRoom.discardPile.length - 1];
+        const extraNotice = autoStackDraw
+          ? `\n💥 *@${autoStackDraw.player.name}* tidak memiliki kartu penumpuk dan otomatis menarik *+${autoStackDraw.drawnCards.length} kartu*!`
+          : playRes.penalizedPlayer && playRes.penaltyCards.length > 0
+            ? `\n${this.formatPenaltyNotice(playRes.penalizedPlayer, playRes.penaltyCards.length)}`
+            : '';
         await this.enqueueText(
           groupJid,
-          `⏰ Waktu habis! Bot otomatis memainkan *${formatCardLabel(playRes.playedCard)}* untuk *@${actorName}*.\n🎉 *JUARA #${rank}!* *@${playRes.finishedPlayer.name}* menghabiskan kartunya! Permainan lanjut untuk *${playRes.room.players.length} pemain* tersisa.\n\n${formatTurnMessage(playRes.room, topCard)}`,
-          [playRes.finishedPlayer.jid, playRes.room.players[playRes.room.turnIndex].jid],
+          `⏰ Waktu habis! Bot otomatis memainkan *${formatCardLabel(playRes.playedCard)}* untuk *@${actorName}*.\n🎉 *JUARA #${rank}!* *@${playRes.finishedPlayer.name}* menghabiskan kartunya! Permainan lanjut untuk *${finalRoom.players.length} pemain* tersisa.${extraNotice}\n\n${formatTurnMessage(finalRoom, topCard)}`,
+          this.uniqueMentions([
+            playRes.finishedPlayer.jid,
+            autoStackDraw?.player.jid,
+            playRes.penalizedPlayer?.jid,
+            finalRoom.players[finalRoom.turnIndex].jid,
+          ]),
         );
         this.scheduleTurnWatchdog(groupJid, groupLabel);
         return;
@@ -2000,6 +2156,9 @@ export class UnoGameController implements GameModule {
               formatHandDmMessage(groupLabel, target.hand),
               groupJid,
             );
+            if (target.hand.length === 1) {
+              await this.enqueueText(groupJid, formatOneCardWarning(target), [target.jid]);
+            }
           }
         }
 
@@ -2036,12 +2195,19 @@ export class UnoGameController implements GameModule {
         : playRes.swappedWith
           ? `🔀 *KARTU 7!* *@${actorName}* bertukar kartu dengan *@${playRes.swappedWith.name}*! Cek DM untuk kartu barumu.\n`
           : '';
-      const timeoutMentions = playRes.swappedWith
-        ? [timedOutPlayerJid, playRes.swappedWith.jid, finalRoom.players[finalRoom.turnIndex].jid]
-        : [timedOutPlayerJid, finalRoom.players[finalRoom.turnIndex].jid];
+      const penaltyNotice =
+        playRes.penalizedPlayer && playRes.penaltyCards.length > 0
+          ? `${this.formatPenaltyNotice(playRes.penalizedPlayer, playRes.penaltyCards.length)}\n`
+          : '';
+      const timeoutMentions = this.uniqueMentions([
+        timedOutPlayerJid,
+        playRes.swappedWith?.jid,
+        playRes.penalizedPlayer?.jid,
+        finalRoom.players[finalRoom.turnIndex].jid,
+      ]);
       await this.enqueueText(
         groupJid,
-        `⏰ Waktu habis! Bot otomatis memainkan *${formatCardLabel(playRes.playedCard)}* untuk *@${actorName}*.\n${rotateNotice}\n${formatTurnMessage(finalRoom, topCard)}`,
+        `⏰ Waktu habis! Bot otomatis memainkan *${formatCardLabel(playRes.playedCard)}* untuk *@${actorName}*.\n${rotateNotice}${penaltyNotice}\n${formatTurnMessage(finalRoom, topCard)}`,
         timeoutMentions,
       );
       this.scheduleTurnWatchdog(groupJid, groupLabel);

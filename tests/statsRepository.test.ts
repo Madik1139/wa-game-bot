@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { IncomingRateLimiter } from '../src/adapter/commandParser.js';
 import { OutgoingQueue } from '../src/adapter/outgoingQueue.js';
-import { UnoBotController, type MessageTransport } from '../src/adapter/whatsapp.js';
+import { GameBotController, type MessageTransport } from '../src/adapter/whatsapp.js';
 import { calculateCardPoints, StatsRepository } from '../src/store/statsRepository.js';
 import type { Player } from '../src/types/game.js';
 
@@ -70,7 +70,7 @@ describe('StatsRepository & Leaderboard (Milestone 5)', () => {
     expect(repo.getPlayerRank('unknown@s.whatsapp.net')).toBeNull();
   });
 
-  it('handles .rank and .leaderboard commands via UnoBotController', async () => {
+  it('handles .rank and .leaderboard commands via GameBotController', async () => {
     const repo = new StatsRepository(':memory:');
     repos.push(repo);
 
@@ -96,7 +96,7 @@ describe('StatsRepository & Leaderboard (Milestone 5)', () => {
       async sendSticker() {},
     };
 
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue: new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0, sleep: async () => {} }),
       rateLimiter: new IncomingRateLimiter(0),

@@ -31,7 +31,7 @@ flowchart TD
 sequenceDiagram
     actor Host as Host (Grup)
     participant Group as Grup WhatsApp
-    participant Bot as WA-UNO Engine
+    participant Bot as WA Game Engine
     participant Queue as Outgoing Queue (Jitter)
     actor P2 as Pemain 2 (DM)
 

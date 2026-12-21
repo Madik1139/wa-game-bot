@@ -504,7 +504,10 @@ export function checkUndercoverWinCondition(
   if (aliveUndercovers === 0 && aliveMrWhite === 0) {
     return 'civilian';
   }
-  if (aliveUndercovers > 0 && aliveMrWhite === 0 && aliveUndercovers >= aliveCivilians) {
+  if (
+    aliveUndercovers > 0 &&
+    (aliveCivilians === 0 || (aliveMrWhite === 0 && aliveUndercovers >= aliveCivilians))
+  ) {
     return 'undercover';
   }
   if (alive.length <= 2 && aliveUndercovers > 0) {
@@ -640,6 +643,7 @@ export function resolveUndercoverVoting(
       players: updatedPlayers,
       phase: 'CLUE_PHASE',
       round: session.round + 1,
+      consecutiveTies: 0,
       clueOrder: buildClueOrder(
         updatedPlayers,
         rng,

@@ -45,7 +45,7 @@ process.on('unhandledRejection', (err) => {
 });
 
 main().catch((err) => {
-  console.error('Fatal error starting WA-UNO Bot:', err);
+  console.error('Fatal error starting WA Game Bot:', err);
   cleanupResources();
   process.exit(1);
 });

@@ -986,7 +986,9 @@ export class DominoController implements GameModule {
 
           const passNote =
             res.drawnTiles.length > 0
-              ? `📦 *${ctx.senderName}* mengambil *${res.drawnTiles.length} batu* sampai tumpukan habis tapi belum cocok — giliran lewat.`
+              ? res.session.boneyard.length > 0
+                ? `📦 *${ctx.senderName}* mengambil *${res.drawnTiles.length} batu* tapi belum cocok — giliran lewat.`
+                : `📦 *${ctx.senderName}* mengambil *${res.drawnTiles.length} batu* sampai tumpukan habis tapi belum cocok — giliran lewat.`
               : `⏭️ *${ctx.senderName}* tidak punya batu cocok dan lewat.`;
 
           if (res.finished) {

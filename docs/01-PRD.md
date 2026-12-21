@@ -1,7 +1,7 @@
 # 01 - Product Requirements Document (PRD)
 
 ## 1. Ringkasan Produk
-**WA-UNO Bot (WA Game Bot)** adalah bot wasit & asisten AI berbasis WhatsApp yang memfasilitasi permainan kartu **UNO** *multiplayer* (2–10 pemain) beserta 5 modul game tambahan (**Domino/Gaple**, **Remi Cangkulan**, **Kuis Trivia**, **Tebak Kata / 20 Pertanyaan**, dan **Undercover**) dengan aturan *1 chat = 1 sesi game aktif* serta distribusi kartu/peran rahasia melalui pesan pribadi (*Direct Message* / DM).
+**WA Game Bot** adalah bot wasit multi-game & asisten AI berbasis WhatsApp yang memfasilitasi 8 permainan (*multiplayer* & solo): **UNO** (2–10 pemain), **Domino/Gaple**, **Remi Cangkulan**, **Kuis Trivia**, **Tebak Kata / 20 Pertanyaan**, **Undercover**, **Sambung Kata**, dan **ABC 5 Dasar** dengan aturan *1 chat = 1 sesi game aktif* serta distribusi kartu/peran rahasia melalui pesan pribadi (*Direct Message* / DM).
 
 ## 2. Target Pengguna & Peran
 - **Host Room:** Pemain yang membuka lobi permainan di grup (`.uno`) dan memulai pertandingan (`.start`).

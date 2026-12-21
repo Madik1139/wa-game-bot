@@ -1,4 +1,4 @@
-# AGENTS.md — Pedoman Pengembangan WA-UNO Bot
+# AGENTS.md — Pedoman Pengembangan WA Game Bot
 
 ## Konteks Proyek
 Proyek ini adalah bot multi-game & asisten AI untuk WhatsApp menggunakan Node.js, TypeScript, `@whiskeysockets/baileys`, SQLite (`better-sqlite3`), dan Gemini API. Seluruh spesifikasi fungsional, arsitektur, aturan domain, operasional, dan rencana pengujian berada di folder `docs/`:

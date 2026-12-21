@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { IncomingRateLimiter } from '../../src/adapter/commandParser.js';
 import { OutgoingQueue } from '../../src/adapter/outgoingQueue.js';
 import {
-  UnoBotController,
+  GameBotController,
   type IncomingMessageContext,
   type MessageTransport,
 } from '../../src/adapter/whatsapp.js';
@@ -45,7 +45,7 @@ function createHarness() {
   const queue = new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0 });
   const store = new RoomStore();
   const stats = new StatsRepository(':memory:');
-  const controller = new UnoBotController({
+  const controller = new GameBotController({
     transport,
     queue,
     store,
@@ -238,7 +238,7 @@ describe('Per-Game Rules Engine & Multi-Game .rule Routing', () => {
     expect(h2.hint).toBeNull();
   });
 
-  it('routes .rule <game> when idle and .rule inside active lobbies via UnoBotController', async () => {
+  it('routes .rule <game> when idle and .rule inside active lobbies via GameBotController', async () => {
     const { sent, stats, controller } = createHarness();
 
     // 0. Non-admin cannot change idle group rules
@@ -296,6 +296,22 @@ describe('Per-Game Rules Engine & Multi-Game .rule Routing', () => {
       makeMsg('.rule tebakkata reset', { isGroupAdmin: true }),
     );
     expect(sent[sent.length - 1].text).toContain('20 pertanyaan');
+
+    // 5. Admin configures Sambung Kata & ABC 5 Dasar from idle
+    await controller.handleMessage(
+      makeMsg('.rule sambungkata mode 2huruf', { isGroupAdmin: true }),
+    );
+    expect(sent[sent.length - 1].text).toContain('2 huruf terakhir');
+
+    await controller.handleMessage(
+      makeMsg('.rule abc mode acak', { isGroupAdmin: true }),
+    );
+    expect(sent[sent.length - 1].text).toContain('Acak Otomatis');
+
+    await controller.handleMessage(
+      makeMsg('.rule abc mode jari', { isGroupAdmin: true }),
+    );
+    expect(sent[sent.length - 1].text).toContain('Hitung Jari Pemain');
 
     controller.clearAllGames();
     stats.close();

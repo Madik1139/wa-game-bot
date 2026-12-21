@@ -218,7 +218,7 @@ export function formatCangkulanHelp(prefix = '.'): string {
     '• Semua pemain wajib mengeluarkan kartu dengan *kembang yang sama* (♠️/♥️/♣️/♦️).',
     '• Pemilik *kartu tertinggi* (`2` terendah → `A` tertinggi) di akhir putaran menang putaran dan *menentukan kembang putaran berikutnya*.',
     `• \`${prefix}1\`, \`${prefix}2\`, dst. atau \`${prefix}as sekop\` / \`${prefix}10 hati\` — Keluarkan kartu`,
-    `• \`${prefix}cangkul\` (\`${prefix}d\` / \`${prefix}draw\` / \`${prefix}pass\`) — Cangkul dari tumpukan sampai dapat kembangnya (atau lewat jika tumpukan habis)`,
+    `• \`${prefix}cangkul\` (\`${prefix}d\` / \`${prefix}draw\` / \`${prefix}pass\`) — Cangkul dari tumpukan sampai dapat kembangnya (jika tumpukan habis, ambil kartu yang ada di meja)`,
     `• \`${prefix}hand\` (\`${prefix}h\`) — Cek ulang kartumu di DM`,
     `• \`${prefix}meja\` — Lihat status putaran saat ini`,
     '',

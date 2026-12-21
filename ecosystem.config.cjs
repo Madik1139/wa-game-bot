@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'wa-uno-bot',
+      name: 'wa-game-bot',
       script: 'dist/index.js',
       instances: 1,
       exec_mode: 'fork',

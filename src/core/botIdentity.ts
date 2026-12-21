@@ -1,12 +1,17 @@
-export const BOT_JID_PREFIX = 'bot_uno_';
+export const BOT_JID_PREFIX = 'bot_ai_';
+export const LEGACY_BOT_JID_PREFIX = 'bot_uno_';
 export const UC_BOT_PREFIX = 'ucbot:';
 
 /**
  * Returns true if the given JID belongs to an internal AI bot player
- * across any game module (UNO, Domino, Cangkulan, Undercover).
+ * across any game module (UNO, Domino, Cangkulan, Undercover, Sambung Kata, ABC 5 Dasar).
  */
 export function isBotJid(jid: string): boolean {
-  return jid.startsWith(BOT_JID_PREFIX) || jid.startsWith(UC_BOT_PREFIX);
+  return (
+    jid.startsWith(BOT_JID_PREFIX) ||
+    jid.startsWith(LEGACY_BOT_JID_PREFIX) ||
+    jid.startsWith(UC_BOT_PREFIX)
+  );
 }
 
 /**

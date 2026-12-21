@@ -2,7 +2,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { IncomingRateLimiter } from '../src/adapter/commandParser.js';
 import { OutgoingQueue } from '../src/adapter/outgoingQueue.js';
-import { UnoBotController, type MessageTransport } from '../src/adapter/whatsapp.js';
+import { GameBotController, type MessageTransport } from '../src/adapter/whatsapp.js';
 import { canPlayCard } from '../src/engine/unoEngine.js';
 import { loadCardAssets } from '../src/store/assetCache.js';
 import { RoomStore } from '../src/store/roomStore.js';
@@ -28,7 +28,7 @@ function cardToPlayCommand(card: Card): string {
   return `.play ${colorMap[card.color as keyof typeof colorMap]} ${val}`;
 }
 
-describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
+describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
   beforeAll(async () => {
     await loadCardAssets(path.resolve(process.cwd(), 'assets/cards'));
   });
@@ -50,7 +50,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     const queue = new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0, sleep: async () => {} });
     const rateLimiter = new IncomingRateLimiter(0);
 
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue,
       store,
@@ -135,7 +135,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     };
 
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue: new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0, sleep: async () => {} }),
       store,
@@ -204,7 +204,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     };
 
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue: new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0, sleep: async () => {} }),
       store,
@@ -265,7 +265,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
 
   it('responds to .help and .menu in both group and DM chats', async () => {
     const sentTexts: Array<{ jid: string; text: string }> = [];
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -300,7 +300,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
 
   it('replies to casual greetings in DM while staying silent on non-command messages in groups', async () => {
     const sentTexts: Array<{ jid: string; text: string }> = [];
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -335,7 +335,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
 
   it('plays cards by DM list index (.1, .2 biru) and 1-letter shortcuts (.j, .d, .u)', async () => {
     const sentTexts: Array<{ jid: string; text: string }> = [];
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -424,7 +424,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
 
   it('replies when mentioned in a group and welcomes when newly added to a group', async () => {
     const sentTexts: Array<{ jid: string; text: string }> = [];
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -456,7 +456,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
   it('gives clear index hint on .8 with 6 cards and auto-draws wild_draw4 when victim cannot stack', async () => {
     const sentTexts: Array<{ jid: string; text: string }> = [];
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -540,7 +540,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
 
   it('plays cards via .kuning 8, .8 kuning, .0 biru, and .wild biru shortcuts', async () => {
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText() {},
         async sendSticker() {},
@@ -632,7 +632,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     const askMock = async (prompt: string, senderName: string) =>
       `Jawaban untuk ${senderName}: ${prompt}`;
 
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -690,12 +690,12 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     expect(sentTexts[2].text).toContain('Riwayat percakapan AI');
   });
 
-  it('plays multi-card same-value combo via .1 2 in UnoBotController', async () => {
+  it('plays multi-card same-value combo via .1 2 in GameBotController', async () => {
     const sentTexts: Array<{ jid: string; text: string }> = [];
     const sentStickers: Array<{ jid: string; buffer: Buffer }> = [];
     const store = new RoomStore();
 
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -763,7 +763,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     const sentStickers: Array<{ jid: string; buffer: Buffer }> = [];
     const store = new RoomStore();
 
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -829,7 +829,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
   it('announces KARTU 0! and sends updated DM hands to all players when 0 is played', async () => {
     const sentTexts: Array<{ jid: string; text: string }> = [];
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -897,7 +897,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
   it('configures lobby rules via .rule and applies custom initialHandSize on .start', async () => {
     const sentTexts: Array<{ jid: string; text: string }> = [];
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -995,7 +995,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
 
     const store = new RoomStore();
     const queue = new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0, sleep: async () => {} });
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue,
       store,
@@ -1081,7 +1081,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
 
     const store = new RoomStore();
     const queue = new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0, sleep: async () => {} });
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue,
       store,
@@ -1143,7 +1143,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     });
 
     // No DM should ever be sent to bot JID
-    expect(sentTexts.some((m) => m.jid.startsWith('bot_uno_'))).toBe(false);
+    expect(sentTexts.some((m) => m.jid.startsWith('bot_ai_') || m.jid.startsWith('bot_uno_'))).toBe(false);
 
     // Force a deterministic state where it's Bot UNO 1's turn with 2 cards (including Wild +4)
     const room = store.getRoom(groupJid)!;
@@ -1173,7 +1173,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     expect(sentTexts.some((m) => m.jid === groupJid && m.text.includes('🎙️'))).toBe(true);
     // Mentions never include synthetic bot JIDs
     expect(
-      sentTexts.some((m) => m.mentions?.some((jid) => jid.startsWith('bot_uno_'))),
+      sentTexts.some((m) => m.mentions?.some((jid) => jid.startsWith('bot_ai_') || jid.startsWith('bot_uno_'))),
     ).toBe(false);
 
     store.deleteRoom(groupJid);
@@ -1183,7 +1183,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     const store = new RoomStore();
     const chooseUnoMove = vi.fn(async () => '1 blue');
 
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText() {},
         async sendSticker() {},
@@ -1208,7 +1208,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
       hostJid: 'p1@s.whatsapp.net',
       players: [
         {
-          jid: 'bot_uno_1@bot.uno',
+          jid: 'bot_ai_1@bot.uno',
           name: 'Bot UNO 1',
           isBot: true,
           hand: [
@@ -1239,7 +1239,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
       updatedAt: Date.now(),
     });
 
-    await controller.executeBotTurn(groupJid, 'bot_uno_1@bot.uno', 'Grup');
+    await controller.executeBotTurn(groupJid, 'bot_ai_1@bot.uno', 'Grup');
     expect(chooseUnoMove).not.toHaveBeenCalled();
     expect(store.getRoom(groupJid)?.discardPile.at(-1)?.id).toBe('red_4_a');
 
@@ -1258,7 +1258,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     ];
     store.setRoom(roomNearWin);
 
-    await controller.executeBotTurn(groupJid, 'bot_uno_1@bot.uno', 'Grup');
+    await controller.executeBotTurn(groupJid, 'bot_ai_1@bot.uno', 'Grup');
     expect(chooseUnoMove).toHaveBeenCalledTimes(1);
 
     // 3. pendingDrawStack > 0 with >1 stackable legal options -> calls chooseUnoMove
@@ -1279,7 +1279,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     ];
     store.setRoom(roomStack);
 
-    await controller.executeBotTurn(groupJid, 'bot_uno_1@bot.uno', 'Grup');
+    await controller.executeBotTurn(groupJid, 'bot_ai_1@bot.uno', 'Grup');
     expect(chooseUnoMove).toHaveBeenCalledTimes(2);
 
     store.deleteRoom(groupJid);
@@ -1296,7 +1296,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
       .mockResolvedValueOnce('Komentar Menang Wajib!');
 
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -1442,7 +1442,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
       .mockRejectedValueOnce(new Error('GEMINI_HTTP_503'));
 
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -1545,7 +1545,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
       .mockRejectedValueOnce(new Error('GEMINI_HTTP_429'));
 
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -1664,7 +1664,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
       .mockResolvedValueOnce('{"rules":{"initialHandSize":99}}');
 
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -1772,7 +1772,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
     );
 
     const store = new RoomStore();
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -1879,7 +1879,7 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
       },
     );
 
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport: {
         async sendText(jid, text) {
           sentTexts.push({ jid, text });
@@ -1964,5 +1964,115 @@ describe('UnoBotController End-to-End Flow (Milestone 4 DoD)', () => {
       isReplyingToBot: false,
     });
     expect(askMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('announces +2 penalty (stack OFF), warns 1-card sevenSwap target, and keeps turn on drawUntilPlayable', async () => {
+    const sentTexts: Array<{ jid: string; text: string }> = [];
+    const store = new RoomStore();
+    const controller = new GameBotController({
+      transport: {
+        async sendText(jid, text) {
+          sentTexts.push({ jid, text });
+        },
+        async sendSticker() {},
+      },
+      queue: new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0, sleep: async () => {} }),
+      store,
+      rateLimiter: new IncomingRateLimiter(0),
+      enableAiCommentary: false,
+      enableAiRecap: false,
+    });
+
+    const groupJid = 'uno-fixes@g.us';
+    store.setRoom({
+      groupJid,
+      groupName: 'Grup UNO',
+      status: 'PLAYING',
+      hostJid: 'p1@s.whatsapp.net',
+      players: [
+        {
+          jid: 'p1@s.whatsapp.net',
+          name: 'Andi',
+          hand: [
+            { id: 'red_draw2_a', color: 'red', value: 'draw2' },
+            { id: 'red_7_a', color: 'red', value: '7' },
+            { id: 'blue_9_a', color: 'blue', value: '9' },
+          ],
+          calledUno: false,
+        },
+        {
+          jid: 'p2@s.whatsapp.net',
+          name: 'Budi',
+          hand: [
+            { id: 'green_1_a', color: 'green', value: '1' },
+            { id: 'green_2_a', color: 'green', value: '2' },
+          ],
+          calledUno: false,
+        },
+      ],
+      turnIndex: 0,
+      direction: 1,
+      drawPile: [
+        { id: 'red_3_a', color: 'red', value: '3' },
+        { id: 'yellow_4_a', color: 'yellow', value: '4' },
+        { id: 'yellow_8_a', color: 'yellow', value: '8' },
+        { id: 'green_6_a', color: 'green', value: '6' },
+      ],
+      discardPile: [{ id: 'red_5_a', color: 'red', value: '5' }],
+      allowStacking: false,
+      rules: {
+        allowStacking: false,
+        allowCombo: true,
+        zeroRotate: false,
+        sevenSwap: true,
+        drawUntilPlayable: true,
+        continueAfterWin: false,
+        afkMode: 'auto_draw',
+        initialHandSize: 7,
+      },
+      pendingDrawStack: 0,
+      isProcessing: false,
+      updatedAt: Date.now(),
+    });
+
+    // 1. Andi plays red_draw2_a with stack OFF -> Budi penalized +2 and group gets explicit notice
+    await controller.handleMessage({
+      chatJid: groupJid,
+      senderJid: 'p1@s.whatsapp.net',
+      senderName: 'Andi',
+      text: '.1',
+      isGroup: true,
+    });
+    const afterDraw2Group = sentTexts.filter((m) => m.jid === groupJid).at(-1)!.text;
+    expect(afterDraw2Group).toContain('terkena hukuman dan menarik *+2 kartu*');
+    expect(store.getRoom(groupJid)!.turnIndex).toBe(0);
+
+    // 2. Andi now has [red_7_a, blue_9_a] and plays red_7_a -> swaps 1-card hand with Budi -> Budi gets 1-card warning
+    sentTexts.length = 0;
+    await controller.handleMessage({
+      chatJid: groupJid,
+      senderJid: 'p1@s.whatsapp.net',
+      senderName: 'Andi',
+      text: '.1',
+      isGroup: true,
+    });
+    const groupAfterSeven = sentTexts.filter((m) => m.jid === groupJid).map((m) => m.text);
+    expect(groupAfterSeven.some((t) => t.includes('@p2') && t.includes('1 KARTU'))).toBe(true);
+    expect(store.getRoom(groupJid)!.turnIndex).toBe(1);
+
+    // 3. Budi (only has blue_9_a on red_7_a) calls .draw under drawUntilPlayable -> draws yellow_4_a then red_3_a and keeps turn!
+    sentTexts.length = 0;
+    await controller.handleMessage({
+      chatJid: groupJid,
+      senderJid: 'p2@s.whatsapp.net',
+      senderName: 'Budi',
+      text: '.draw',
+      isGroup: true,
+    });
+    const afterDrawGroup = sentTexts.filter((m) => m.jid === groupJid).at(-1)!.text;
+    expect(afterDrawGroup).toContain('menemukan kartu yang cocok');
+    expect(store.getRoom(groupJid)!.turnIndex).toBe(1);
+
+    store.deleteRoom(groupJid);
   });
 });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IncomingRateLimiter } from '../../src/adapter/commandParser.js';
 import { OutgoingQueue } from '../../src/adapter/outgoingQueue.js';
 import {
-  UnoBotController,
+  GameBotController,
   type IncomingMessageContext,
   type MessageTransport,
 } from '../../src/adapter/whatsapp.js';
@@ -20,7 +20,7 @@ function createControllerHarness() {
   const queue = new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0 });
   const store = new RoomStore();
   const stats = new StatsRepository(':memory:');
-  const controller = new UnoBotController({
+  const controller = new GameBotController({
     transport,
     queue,
     store,
@@ -45,7 +45,7 @@ function makeMsg(
   };
 }
 
-describe('Multi-Game Integration via UnoBotController + GameRegistry', () => {
+describe('Multi-Game Integration via GameBotController + GameRegistry', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -148,7 +148,7 @@ describe('Multi-Game Integration via UnoBotController + GameRegistry', () => {
       }),
       sendSticker: vi.fn(async () => {}),
     };
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue: new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0 }),
       store: new RoomStore(),
@@ -168,7 +168,91 @@ describe('Multi-Game Integration via UnoBotController + GameRegistry', () => {
     expect(context).toContain('.kuis');
     expect(context).toContain('.tebakkata');
     expect(context).toContain('.undercover');
+    expect(context).toContain('.sambungkata');
+    expect(context).toContain('.abc');
     controller.clearAllGames();
+  });
+
+  it('routes Sambung Kata and ABC 5 Dasar lifecycle, mutual exclusion, help, and stats', async () => {
+    const { sent, store, stats, controller } = createControllerHarness();
+
+    // Start Sambung Kata -> .abc must be blocked
+    await controller.handleMessage(makeMsg('.sk'));
+    expect(sent[sent.length - 1].text).toContain('LOBI SAMBUNG KATA DIBUKA');
+
+    await controller.handleMessage(makeMsg('.abc'));
+    expect(sent[sent.length - 1].text).toContain(
+      'Sedang ada permainan *Sambung Kata* aktif',
+    );
+
+    await controller.handleMessage(makeMsg('.help sk'));
+    expect(sent[sent.length - 1].text).toContain('Panduan Sambung Kata');
+
+    await controller.handleMessage(makeMsg('.stop'));
+    expect(sent[sent.length - 1].text).toContain('Sambung Kata Dihentikan');
+
+    // Start ABC 5 Dasar -> .sk must be blocked
+    await controller.handleMessage(makeMsg('.abc5dasar'));
+    expect(sent[sent.length - 1].text).toContain('LOBI ABC 5 DASAR DIBUKA');
+
+    await controller.handleMessage(makeMsg('.sambungkata'));
+    expect(sent[sent.length - 1].text).toContain(
+      'Sedang ada permainan *ABC 5 Dasar* aktif',
+    );
+
+    await controller.handleMessage(makeMsg('.help abc'));
+    expect(sent[sent.length - 1].text).toContain('Panduan ABC 5 Dasar');
+
+    stats.recordMinigameResult({
+      gameType: 'sambung_kata',
+      participants: [{ jid: 'u1@s.whatsapp.net', name: 'Dika', isWinner: true, points: 85 }],
+    });
+    stats.recordMinigameResult({
+      gameType: 'abc_lima_dasar',
+      participants: [{ jid: 'u1@s.whatsapp.net', name: 'Dika', isWinner: true, points: 250 }],
+    });
+
+    await controller.handleMessage(makeMsg('.rank sk'));
+    expect(sent[sent.length - 1].text).toContain('STATISTIK SAMBUNG KATA');
+    expect(sent[sent.length - 1].text).toContain('85');
+
+    await controller.handleMessage(makeMsg('.rank abc'));
+    expect(sent[sent.length - 1].text).toContain('STATISTIK ABC 5 DASAR');
+    expect(sent[sent.length - 1].text).toContain('250');
+
+    // Full DM routing check for ABC secret finger submission via GameBotController
+    await controller.handleMessage(
+      makeMsg('.join', { senderJid: 'u2@s.whatsapp.net', senderName: 'Budi' }),
+    );
+    await controller.handleMessage(makeMsg('.start'));
+    await controller.handleMessage(
+      makeMsg('.4', {
+        chatJid: 'u1@s.whatsapp.net',
+        senderJid: 'u1@s.whatsapp.net',
+        senderName: 'Dika',
+        isGroup: false,
+      }),
+    );
+    expect(sent[sent.length - 1].jid).toBe('group-multi@g.us');
+    expect(sent[sent.length - 1].text).toContain('sudah setor jari secara rahasia');
+    expect(sent[sent.length - 1].text).not.toContain('4 jari');
+
+    await controller.handleMessage(
+      makeMsg('.9', {
+        chatJid: 'u2@s.whatsapp.net',
+        senderJid: 'u2@s.whatsapp.net',
+        senderName: 'Budi',
+        isGroup: false,
+      }),
+    );
+    expect(sent[sent.length - 1].jid).toBe('group-multi@g.us');
+    expect(sent[sent.length - 1].text).toContain('Total:* *13 jari*');
+    expect(sent[sent.length - 1].text).toContain('HURUF AWAL:* *M*');
+
+    await controller.handleMessage(makeMsg('.stop'));
+    controller.clearAllGames();
+    store.clearAllRooms();
+    stats.close();
   });
 
   it('routes Domino and Remi Cangkulan lifecycle, mutual exclusion, DM .hand, help, and stats', async () => {

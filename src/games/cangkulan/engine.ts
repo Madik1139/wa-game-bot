@@ -334,11 +334,13 @@ export function startCangkulanGame(
     throw new CangkulanEngineError('NOT_ENOUGH_PLAYERS');
   }
 
+  const rules = getEffectiveCangkulanRules(session);
   const deck = shuffleCards(createStandardDeck(), rng);
   let cursor = 0;
   const players: CangkulanPlayer[] = session.players.map((p) => {
     const hand = sortPlayingHand(
       deck.slice(cursor, cursor + session.initialHandSize),
+      rules.aceMode,
     );
     cursor += session.initialHandSize;
     return { ...p, hand };
@@ -542,8 +544,9 @@ export function playCangkulanCard(
 
 export interface CangkulDrawOrPassResult {
   session: CangkulanSession;
-  action: 'drew_matching' | 'passed';
+  action: 'drew_matching' | 'picked_table' | 'passed';
   drawnCards: PlayingCard[];
+  pickedTableCards?: PlayingCard[];
   matchedCard?: PlayingCard;
   resolvedTrick?: TrickResolution;
   trickReset?: boolean;
@@ -551,9 +554,11 @@ export interface CangkulDrawOrPassResult {
 
 /**
  * When a player does not hold a card of `activeSuit`:
- * - Draws from `drawPile` until a card of `activeSuit` is drawn or `drawPile` is empty.
+ * - Draws from `drawPile` up to the rule's draw limit until a card of `activeSuit` is drawn or `drawPile` is empty.
  * - If a matching card is drawn, keeps turn on the player so they can play it.
- * - If `drawPile` is empty (or exhausted without a match), skips this player for the current trick.
+ * - If `drawPile` is empty without finding a match, the player picks up the active table cards
+ *   (current trick plays, or the Round 1 opening card) and the highest table card owner leads the next trick.
+ * - If `drawPile` is still non-empty (drawMode 'one'/'max3' limit reached), skips this player for the current trick.
  */
 export function cangkulDrawOrPass(
   session: CangkulanSession,
@@ -592,12 +597,11 @@ export function cangkulDrawOrPass(
     }
   }
 
-  const sortedHand = sortPlayingHand(hand);
-  const nextPlayers = session.players.map((p, i) =>
-    i === session.turnIndex ? { ...p, hand: sortedHand } : p,
-  );
-
   if (matchedCard) {
+    const sortedHand = sortPlayingHand(hand, rules.aceMode);
+    const nextPlayers = session.players.map((p, i) =>
+      i === session.turnIndex ? { ...p, hand: sortedHand } : p,
+    );
     return {
       session: {
         ...session,
@@ -611,6 +615,101 @@ export function cangkulDrawOrPass(
     };
   }
 
+  // When drawPile is completely exhausted without a match, pick up table card(s)
+  if (drawPile.length === 0) {
+    if (session.trickPlays.length > 0) {
+      const pickedTableCards = session.trickPlays.map((tp) => tp.card);
+      const sortedHand = sortPlayingHand(
+        [...hand, ...pickedTableCards],
+        rules.aceMode,
+      );
+      const nextPlayers = session.players.map((p, i) =>
+        i === session.turnIndex ? { ...p, hand: sortedHand } : p,
+      );
+      const winningPlay = getCurrentTrickLeaderPlay(
+        session.trickPlays,
+        rules.aceMode,
+      )!;
+      const winnerIdx = nextPlayers.findIndex(
+        (p) => p.jid === winningPlay.playerJid,
+      );
+      const nextTurnIndex = winnerIdx >= 0 ? winnerIdx : 0;
+
+      const resolution: TrickResolution = {
+        trickNumber: session.trickNumber,
+        suit: session.activeSuit ?? winningPlay.card.suit,
+        winnerJid: winningPlay.playerJid,
+        winnerName: winningPlay.playerName,
+        winningCard: winningPlay.card,
+        plays: [...session.trickPlays],
+      };
+
+      return {
+        session: {
+          ...session,
+          players: nextPlayers,
+          drawPile,
+          activeSuit: null,
+          trickNumber: session.trickNumber + 1,
+          trickPlays: [],
+          trickSkippedJids: [],
+          turnIndex: nextTurnIndex,
+          turnCount: session.turnCount + 1,
+          lastTrickResolution: resolution,
+          updatedAt: now,
+        },
+        action: 'picked_table',
+        drawnCards,
+        pickedTableCards,
+        resolvedTrick: resolution,
+      };
+    }
+
+    if (
+      session.openingCard &&
+      session.discardPile.some((c) => c.id === session.openingCard!.id)
+    ) {
+      const openingCard = session.openingCard;
+      const pickedTableCards = [openingCard];
+      const sortedHand = sortPlayingHand(
+        [...hand, openingCard],
+        rules.aceMode,
+      );
+      const nextPlayers = session.players.map((p, i) =>
+        i === session.turnIndex ? { ...p, hand: sortedHand } : p,
+      );
+      const nextDiscardPile = session.discardPile.filter(
+        (c) => c.id !== openingCard.id,
+      );
+      const nextTurnIndex = (session.turnIndex + 1) % nextPlayers.length;
+
+      return {
+        session: {
+          ...session,
+          players: nextPlayers,
+          drawPile,
+          discardPile: nextDiscardPile,
+          openingCard: undefined,
+          activeSuit: null,
+          trickNumber: session.trickNumber + 1,
+          trickPlays: [],
+          trickSkippedJids: [],
+          turnIndex: nextTurnIndex,
+          turnCount: session.turnCount + 1,
+          updatedAt: now,
+        },
+        action: 'picked_table',
+        drawnCards,
+        pickedTableCards,
+        trickReset: true,
+      };
+    }
+  }
+
+  const sortedHand = sortPlayingHand(hand, rules.aceMode);
+  const nextPlayers = session.players.map((p, i) =>
+    i === session.turnIndex ? { ...p, hand: sortedHand } : p,
+  );
   const nextSkipped = [...session.trickSkippedJids, currentPlayer.jid];
   const nextTurnIndex = (session.turnIndex + 1) % nextPlayers.length;
   const intermediate: CangkulanSession = {

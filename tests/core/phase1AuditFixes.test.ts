@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IncomingRateLimiter } from '../../src/adapter/commandParser.js';
 import { OutgoingQueue } from '../../src/adapter/outgoingQueue.js';
-import { UnoBotController, type MessageTransport } from '../../src/adapter/whatsapp.js';
+import { GameBotController, type MessageTransport } from '../../src/adapter/whatsapp.js';
 import { isBotJid } from '../../src/core/botIdentity.js';
 import { createRoom, joinRoom, startGame, updateRoomRules } from '../../src/engine/unoEngine.js';
 import {
@@ -38,8 +38,9 @@ describe('Phase 1 Audit Regression Fixes', () => {
   });
 
   it('recognizes both UNO/Domino/Cangkulan and Undercover bot JIDs', () => {
+    expect(isBotJid('bot_ai_1@bot.uno')).toBe(true);
+    expect(isBotJid('bot_ai_domino_1@bot')).toBe(true);
     expect(isBotJid('bot_uno_1@bot.uno')).toBe(true);
-    expect(isBotJid('bot_uno_domino_1@bot')).toBe(true);
     expect(isBotJid('ucbot:1')).toBe(true);
     expect(isBotJid('628123456789@s.whatsapp.net')).toBe(false);
   });
@@ -243,7 +244,7 @@ describe('Phase 1 Audit Regression Fixes', () => {
       sendText: vi.fn(async () => {}),
       sendSticker: vi.fn(async () => {}),
     };
-    const controller = new UnoBotController({
+    const controller = new GameBotController({
       transport,
       queue: new OutgoingQueue({ minDelayMs: 0, maxDelayMs: 0 }),
       store: new RoomStore(),

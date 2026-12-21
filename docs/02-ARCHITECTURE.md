@@ -18,7 +18,7 @@ flowchart TB
     end
 
     subgraph Domain["2. Multi-Game Router & Pure Engines"]
-        Router["UnoBotController & GameRegistry (1 Chat = 1 Game)"]
+        Router["GameBotController & GameRegistry (1 Chat = 1 Game)"]
         UnoEngine["Pure UNO Engine (108 Cards)"]
         GameMods["Game Modules (Domino, Cangkulan, Trivia, 20Q, Undercover)"]
         Timer["Turn Watchdog Timer (45s AFK Handler)"]

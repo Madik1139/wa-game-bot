@@ -203,7 +203,7 @@ describe('Cangkulan Engine', () => {
       CangkulanEngineError,
     );
 
-    // If drawPile empty and no matching suit -> passes trick
+    // If drawPile is empty and no matching suit -> picks up table cards & highest table card owner leads next
     const emptyDeckSession: CangkulanSession = {
       ...session,
       drawPile: [],
@@ -215,11 +215,61 @@ describe('Cangkulan Engine', () => {
         },
       ],
     };
-    const passed = cangkulDrawOrPass(emptyDeckSession, 'u1', 300);
-    expect(passed.action).toBe('passed');
-    expect(passed.resolvedTrick?.winnerJid).toBe('u2');
-    expect(passed.session.activeSuit).toBeNull();
-    expect(passed.session.turnIndex).toBe(1);
+    const picked = cangkulDrawOrPass(emptyDeckSession, 'u1', 300);
+    expect(picked.action).toBe('picked_table');
+    expect(picked.pickedTableCards?.map((c) => c.id)).toEqual(['spades_8']);
+    expect(picked.session.players[0].hand.map((c) => c.id)).toContain('spades_8');
+    expect(picked.session.discardPile.map((c) => c.id)).not.toContain('spades_8');
+    expect(picked.resolvedTrick?.winnerJid).toBe('u2');
+    expect(picked.session.activeSuit).toBeNull();
+    expect(picked.session.turnIndex).toBe(1);
+
+    // Round 1 opening card pickup when drawPile is empty and no trickPlays yet
+    const round1EmptySession: CangkulanSession = {
+      ...session,
+      drawPile: [],
+      openingCard: { id: 'spades_Q', suit: 'spades', rank: 'Q' },
+      discardPile: [{ id: 'spades_Q', suit: 'spades', rank: 'Q' }],
+      trickPlays: [],
+    };
+    const pickedOpening = cangkulDrawOrPass(round1EmptySession, 'u1', 305);
+    expect(pickedOpening.action).toBe('picked_table');
+    expect(pickedOpening.pickedTableCards?.map((c) => c.id)).toEqual(['spades_Q']);
+    expect(pickedOpening.session.players[0].hand.map((c) => c.id)).toContain('spades_Q');
+    expect(pickedOpening.session.discardPile).toHaveLength(0);
+    expect(pickedOpening.session.activeSuit).toBeNull();
+    expect(pickedOpening.session.turnIndex).toBe(1);
+
+    // drawMode: 'one' with non-empty drawPile still passes without picking up table cards
+    const drawOneSession: CangkulanSession = {
+      ...session,
+      rules: {
+        initialHandSize: 5,
+        drawMode: 'one',
+        aceMode: 'low',
+        turnTimeoutSec: 45,
+      },
+      drawPile: [
+        { id: 'hearts_9', suit: 'hearts', rank: '9' },
+        { id: 'clubs_A', suit: 'clubs', rank: 'A' },
+      ],
+      trickPlays: [
+        {
+          playerJid: 'u2',
+          playerName: 'Budi',
+          card: { id: 'spades_8', suit: 'spades', rank: '8' },
+        },
+      ],
+    };
+    const passedOne = cangkulDrawOrPass(drawOneSession, 'u1', 310);
+    expect(passedOne.action).toBe('passed');
+    expect(passedOne.drawnCards.map((c) => c.id)).toEqual(['clubs_A']);
+    expect(passedOne.session.drawPile).toHaveLength(1);
+    // aceMode: 'low' places Ace before 4 in sorted clubs hand
+    expect(passedOne.session.players[0].hand.map((c) => c.id)).toEqual([
+      'clubs_A',
+      'clubs_4',
+    ]);
   });
 
   it('picks sensible bot moves and handles forfeit leave cleanly', () => {

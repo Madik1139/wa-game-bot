@@ -433,7 +433,12 @@ export class TriviaController implements GameModule {
           skipped.session.currentIndex + 1 < skipped.session.questions.length;
         await this.services.enqueueText(
           chatJid,
-          formatTriviaTimeoutMessage(skipped.question, 'skip', hasNext),
+          formatTriviaTimeoutMessage(
+            skipped.question,
+            'skip',
+            hasNext,
+            skipped.session.roundCorrectNames ?? [],
+          ),
         );
         await this.scheduleNextOrFinish(chatJid, skipped.session);
       } catch (err) {
@@ -484,6 +489,25 @@ export class TriviaController implements GameModule {
             await this.services.enqueueText(
               chatJid,
               `📩 Jawaban *${ctx.senderName}* sudah tercatat! Menunggu waktu habis untuk pemain lain.`,
+              [ctx.senderJid],
+            );
+          }
+        } else if (answerOutcome.result.outcome === 'wrong') {
+          const rules = getEffectiveTriviaRules(answerOutcome.result.session);
+          if (rules.answerMode === 'all') {
+            // Send the exact same neutral confirmation as correct answers so we never leak who got it right
+            await this.services.enqueueText(
+              chatJid,
+              `📩 Jawaban *${ctx.senderName}* sudah tercatat! Menunggu waktu habis untuk pemain lain.`,
+              [ctx.senderJid],
+            );
+          } else if (
+            answerOutcome.result.pointsDeducted &&
+            answerOutcome.result.pointsDeducted > 0
+          ) {
+            await this.services.enqueueText(
+              chatJid,
+              `❌ Jawaban *${ctx.senderName}* kurang tepat (*-${answerOutcome.result.pointsDeducted} poin*).`,
               [ctx.senderJid],
             );
           }
