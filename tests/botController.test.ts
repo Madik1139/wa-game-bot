@@ -656,7 +656,7 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
     expect(sentTexts).toHaveLength(1);
     expect(sentTexts[0].text).toContain('Jawaban untuk Andi: jelaskan aturan reverse 2 pemain');
 
-    // Second AI call within 8000ms cooldown is silently dropped
+    // Second AI call within 8000ms cooldown is not sent to AI; a one-time "Tunggu sebentar" notice is sent instead
     await controller.handleMessage({
       chatJid: 'g1@g.us',
       senderJid: 'p1@s.whatsapp.net',
@@ -664,7 +664,18 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
       text: '.ai lagi',
       isGroup: true,
     });
-    expect(sentTexts).toHaveLength(1);
+    expect(sentTexts).toHaveLength(2);
+    expect(sentTexts[1].text).toContain('Tunggu sebentar');
+
+    // A third attempt within the same cooldown window stays silent (no notice spam)
+    await controller.handleMessage({
+      chatJid: 'g1@g.us',
+      senderJid: 'p1@s.whatsapp.net',
+      senderName: 'Andi',
+      text: '.ai lagi dong',
+      isGroup: true,
+    });
+    expect(sentTexts).toHaveLength(2);
 
     // Another user (@mention with question) gets an AI reply
     await controller.handleMessage({
@@ -675,8 +686,8 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
       isGroup: true,
       isBotMentioned: true,
     });
-    expect(sentTexts).toHaveLength(2);
-    expect(sentTexts[1].text).toContain('Jawaban untuk Budi: cara main uno gimana?');
+    expect(sentTexts).toHaveLength(3);
+    expect(sentTexts[2].text).toContain('Jawaban untuk Budi: cara main uno gimana?');
 
     // .ai reset clears AI conversation history
     await controller.handleMessage({
@@ -686,8 +697,8 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
       text: '.ai reset',
       isGroup: true,
     });
-    expect(sentTexts).toHaveLength(3);
-    expect(sentTexts[2].text).toContain('Riwayat percakapan AI');
+    expect(sentTexts).toHaveLength(4);
+    expect(sentTexts[3].text).toContain('Riwayat percakapan AI');
   });
 
   it('plays multi-card same-value combo via .1 2 in GameBotController', async () => {
@@ -1801,7 +1812,7 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
     expect(askMock).toHaveBeenCalledTimes(1);
     expect(capturedCalls[0].context).not.toContain('[DAFTAR PERINTAH BOT');
 
-    // 2. Group cooldown blocks another user's different question within 15s
+    // 2. Group cooldown blocks another user's different question within 15s with one polite notice
     now += 5_000;
     await controller.handleMessage({
       chatJid: 'g-opt@g.us',
@@ -1811,8 +1822,10 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
       isGroup: true,
     });
     expect(askMock).toHaveBeenCalledTimes(1);
+    expect(sentTexts.at(-1)?.text).toContain('Tunggu sebentar');
 
-    // 3. Repeated identical FAQ question hits cache without burning API call or group cooldown!
+    // 3. Another non-FAQ question in the same cooldown window stays silent (no notice spam)
+    const countAfterNotice = sentTexts.length;
     await controller.handleMessage({
       chatJid: 'g-opt@g.us',
       senderJid: 'p2@s.whatsapp.net',
@@ -1821,7 +1834,7 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
       isGroup: true,
     });
     expect(askMock).toHaveBeenCalledTimes(1);
-    expect(sentTexts.at(-1)?.text).toContain('Jawab:siapa penemu lampu pijar?');
+    expect(sentTexts).toHaveLength(countAfterNotice);
 
     // 4. After group cooldown expires, UNO-related prompt includes [DAFTAR PERINTAH BOT] (daily usage = 2/2)
     now += 20_000;
@@ -1835,6 +1848,18 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
     expect(askMock).toHaveBeenCalledTimes(2);
     expect(capturedCalls[1].context).toContain('[DAFTAR PERINTAH BOT');
 
+    // 4b. Repeated identical bot/game FAQ question hits cache without burning API call or group cooldown!
+    now += 2_000;
+    await controller.handleMessage({
+      chatJid: 'g-opt@g.us',
+      senderJid: 'p1@s.whatsapp.net',
+      senderName: 'Andi',
+      text: '.ai   Jelaskan Aturan Kartu Combo UNO  ',
+      isGroup: true,
+    });
+    expect(askMock).toHaveBeenCalledTimes(2);
+    expect(sentTexts.at(-1)?.text).toContain('Jawab:jelaskan aturan kartu combo uno');
+
     // 5. Daily limit (2) reached -> 3rd unique non-cached .ai prompt is blocked with polite notice
     now += 20_000;
     await controller.handleMessage({
@@ -1847,7 +1872,7 @@ describe('GameBotController End-to-End Flow (Milestone 4 DoD)', () => {
     expect(askMock).toHaveBeenCalledTimes(2);
     expect(sentTexts.at(-1)?.text).toContain('Kuota harian');
 
-    // 6. Next UTC day + expired FAQ cache (> 5m) -> daily quota resets and cache expires
+    // 6. Next quota day (America/Los_Angeles) + expired FAQ cache (> 5m) -> daily quota resets and cache expires
     now += 24 * 60 * 60 * 1000;
     await controller.handleMessage({
       chatJid: 'g-opt@g.us',

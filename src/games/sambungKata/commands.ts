@@ -11,6 +11,8 @@ const RESERVED_DIRECT_WORDS = new Set([
   'bantuan',
   'perintah',
   'ai',
+  'kuota',
+  'quota',
   'rank',
   'leaderboard',
   'lb',

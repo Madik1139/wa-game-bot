@@ -4,11 +4,12 @@ import {
   MAX_AI_PROMPT_LENGTH,
 } from '../adapter/commandParser.js';
 import type { GameRegistry } from './gameRegistry.js';
+import { GeminiQuotaTracker, formatWibDateTime } from './geminiQuota.js';
 import { parseNonNegativeInt } from './utils.js';
 
 export const DEFAULT_AI_COOLDOWN_MS = 8000;
 export const DEFAULT_AI_GROUP_COOLDOWN_MS = 15000;
-export const DEFAULT_AI_DAILY_LIMIT = 150;
+export { DEFAULT_AI_DAILY_LIMIT } from './geminiQuota.js';
 export const DEFAULT_AI_FAQ_CACHE_TTL_MS = 5 * 60 * 1000;
 export const DEFAULT_AI_FAQ_CACHE_MAX_ENTRIES = 200;
 export const MAX_QUOTED_TEXT_LENGTH = 500;
@@ -20,6 +21,8 @@ export interface AiAssistantServiceOptions {
   aiRateLimiter?: IncomingRateLimiter;
   aiGroupCooldownMs?: number;
   aiDailyLimit?: number;
+  /** Shared Gemini usage tracker (total requests + `.ai` chat brake). */
+  quotaTracker?: GeminiQuotaTracker;
   aiFaqCacheTtlMs?: number;
   nowFn: () => number;
   getPrefix: () => string;
@@ -30,14 +33,16 @@ export interface AiAssistantServiceOptions {
 }
 
 /**
- * Coordinates general `.ai` chat, FAQ caching, rate limits, daily quota,
- * and quota-aware `generate()` wrapping for isolated game modules.
+ * Coordinates general `.ai` chat, FAQ caching, rate limits (with a one-time cooldown
+ * notice per window), the `.ai` daily brake, and quota-aware wrapping for game modules.
  */
 export class AiAssistantService {
   private readonly aiClient?: AiResponder;
   private readonly aiRateLimiter: IncomingRateLimiter;
   private readonly aiGroupRateLimiter: IncomingRateLimiter;
-  private readonly aiDailyLimit: number;
+  private readonly userCooldownNoticeLimiter: IncomingRateLimiter;
+  private readonly groupCooldownNoticeLimiter: IncomingRateLimiter;
+  readonly quota: GeminiQuotaTracker;
   private readonly aiFaqCacheTtlMs: number;
   private readonly nowFn: () => number;
   private readonly getPrefix: () => string;
@@ -53,7 +58,6 @@ export class AiAssistantService {
     string,
     { answer: string; expiresAt: number }
   >();
-  private aiDailyUsage = { dayKey: '', count: 0 };
 
   constructor(options: AiAssistantServiceOptions) {
     this.aiClient = options.aiClient;
@@ -69,9 +73,17 @@ export class AiAssistantService {
           DEFAULT_AI_GROUP_COOLDOWN_MS,
         ),
     );
-    this.aiDailyLimit =
-      options.aiDailyLimit ??
-      parseNonNegativeInt(process.env.AI_DAILY_LIMIT, DEFAULT_AI_DAILY_LIMIT);
+    this.quota =
+      options.quotaTracker ??
+      new GeminiQuotaTracker({
+        chatDailyLimit: options.aiDailyLimit,
+        nowFn: options.nowFn,
+      });
+    // Notices are limited to once per cooldown window (per user / per group).
+    this.userCooldownNoticeLimiter = new IncomingRateLimiter(this.aiRateLimiter.cooldown);
+    this.groupCooldownNoticeLimiter = new IncomingRateLimiter(
+      this.aiGroupRateLimiter.cooldown,
+    );
     this.aiFaqCacheTtlMs =
       options.aiFaqCacheTtlMs ?? DEFAULT_AI_FAQ_CACHE_TTL_MS;
     this.nowFn = options.nowFn;
@@ -86,33 +98,28 @@ export class AiAssistantService {
     return Boolean(this.aiClient);
   }
 
+  /**
+   * Wraps the raw client for game modules. Every Gemini request is counted inside
+   * GeminiAiClient itself; here we only switch off non-essential AI (commentary and
+   * recap) once the estimated total Gemini daily limit is reached. An empty answer
+   * makes callers fall back to their local templates gracefully.
+   */
   createQuotaAwareClient(): AiResponder | undefined {
     if (!this.aiClient) return undefined;
     const base = this.aiClient;
     return {
       ask: (prompt, senderName, opts) => base.ask(prompt, senderName, opts),
-      generate: base.generate
-        ? async (genOpts) => {
-            const now = this.nowFn();
-            if (!this.consumeDailyQuota(now)) {
-              throw new Error('AI_DAILY_QUOTA_EXCEEDED');
-            }
-            try {
-              return await base.generate!(genOpts);
-            } catch (err) {
-              this.refundDailyQuota(now);
-              throw err;
-            }
-          }
-        : undefined,
+      generate: base.generate ? (genOpts) => base.generate!(genOpts) : undefined,
       comment: base.comment
-        ? (eventSummary, sessionKey) => base.comment!(eventSummary, sessionKey)
+        ? async (eventSummary, sessionKey) =>
+            this.quota.isGeminiExhausted() ? '' : base.comment!(eventSummary, sessionKey)
         : undefined,
       chooseUnoMove: base.chooseUnoMove
         ? (movePrompt) => base.chooseUnoMove!(movePrompt)
         : undefined,
       recapGame: base.recapGame
-        ? (recapPrompt) => base.recapGame!(recapPrompt)
+        ? async (recapPrompt) =>
+            this.quota.isGeminiExhausted() ? '' : base.recapGame!(recapPrompt)
         : undefined,
       suggestUnoMove: base.suggestUnoMove
         ? (hintPrompt) => base.suggestUnoMove!(hintPrompt)
@@ -129,7 +136,7 @@ export class AiAssistantService {
 
   isBotOrGamePrompt(prompt: string): boolean {
     if (!prompt) return false;
-    return /\b(game|games|permainan|main|bermain|uno|uno!|domino|gaple|cangkulan|cangkul|remi|bot|perintah|aturan|rule|rules|kartu|batu|combo|rank|leaderboard|lb|top|lobi|lobby|giliran|wild|draw|hint|saran|addbot|delbot|catch|help|menu|statistik|poin|skor|kuis|trivia|tebakkata|20q|undercover|mr\.?\s*white|clue|vote|sambung\s*kata|sambungkata|wordchain|abc|5\s*dasar|5dasar|jari|huruf)\b/i.test(
+    return /\b(game|games|permainan|main|bermain|uno|uno!|domino|gaple|cangkulan|cangkul|remi|bot|perintah|aturan|rule|rules|kartu|batu|combo|rank|leaderboard|lb|top|lobi|lobby|giliran|wild|draw|hint|saran|addbot|delbot|catch|help|menu|statistik|poin|skor|kuis|trivia|tebakkata|20q|undercover|mr\.?\s*white|clue|vote|sambung\s*kata|sambungkata|wordchain|abc|5\s*dasar|5dasar|jari|huruf|kuota|quota)\b/i.test(
       prompt,
     );
   }
@@ -168,9 +175,17 @@ export class AiAssistantService {
         `6) Remi Cangkulan (Grup, 2-6 pemain): ${p}cangkulan/${p}remi [5-7], ${p}join, ${p}addbot [1-5], ${p}start (kartu via DM), ${p}1/${p}as sekop (ikut kembang, kartu tertinggi tentukan kembang berikutnya), ${p}cangkul/${p}d, ${p}hand, ${p}meja, ${p}stop.`,
         `7) Sambung Kata (Grup, 2-10 pemain): ${p}sambungkata/${p}sk, ${p}join, ${p}addbot [1-3], ${p}start, sambung kata dengan ${p}<kata> atau ${p}kata <kata>, ${p}status, ${p}leave, ${p}stop.`,
         `8) ABC 5 Dasar (Grup, 2-10 pemain): ${p}abc/${p}abc5dasar/${p}5dasar [ronde], ${p}join, ${p}addbot [1-3], ${p}start, setor jari ${p}1-${p}10/${p}jari <1-10> (penentu huruf A-Z), jawab ${p}<kata>/${p}jawab <kata>, ${p}skip, ${p}stop.`,
-        `Umum: ${p}help [uno|domino|cangkulan|kuis|tebakkata|undercover|sambungkata|abc], ${p}rule [game] (atur aturan tiap game), ${p}rank [game] (default semua game), ${p}lb [game] (default semua game), ${p}ai <tanya> (${p}ai reset).`,
+        `Umum: ${p}help [uno|domino|cangkulan|kuis|tebakkata|undercover|sambungkata|abc], ${p}rule [game] (atur aturan tiap game), ${p}rank [game] (default semua game), ${p}lb [game] (default semua game), ${p}ai <tanya> (${p}ai reset), ${p}kuota (alias ${p}ai kuota: cek perkiraan sisa kuota AI hari ini).`,
+        `Catatan game: selama game berjalan, jawaban/perintah game wajib diawali prefix "${p}"; reply ke bot tanpa prefix tidak diteruskan ke AI.`,
         `Lokasi chat: ${isGroup ? 'GRUP' : 'DM PRIBADI'}`,
       );
+
+      if (/\b(kuota|quota|limit|batas)\b/i.test(`${prompt} ${quotedText}`)) {
+        const q = this.quota.getSnapshot();
+        lines.push(
+          `[INFO KUOTA AI (perkiraan bot, bukan angka resmi Google)] Request Gemini hari ini: ${q.geminiUsed}${q.geminiLimit > 0 ? `/${q.geminiLimit}` : ' (batas belum diatur)'}; sisa chat ${p}ai: ${q.chatRemaining ?? 'tanpa batas'}; reset: ${formatWibDateTime(q.resetAt)}.`,
+        );
+      }
 
       if (activeGameSummary) {
         lines.push('', activeGameSummary);
@@ -228,25 +243,25 @@ export class AiAssistantService {
     });
   }
 
-  consumeDailyQuota(now: number): boolean {
-    if (this.aiDailyLimit <= 0) return true;
-    const dayKey = new Date(now).toISOString().slice(0, 10);
-    if (this.aiDailyUsage.dayKey !== dayKey) {
-      this.aiDailyUsage = { dayKey, count: 0 };
-    }
-    if (this.aiDailyUsage.count >= this.aiDailyLimit) {
-      return false;
-    }
-    this.aiDailyUsage.count += 1;
-    return true;
-  }
-
-  refundDailyQuota(now: number): void {
-    if (this.aiDailyLimit <= 0) return;
-    const dayKey = new Date(now).toISOString().slice(0, 10);
-    if (this.aiDailyUsage.dayKey === dayKey && this.aiDailyUsage.count > 0) {
-      this.aiDailyUsage.count -= 1;
-    }
+  private async maybeSendCooldownNotice(
+    limiter: IncomingRateLimiter,
+    noticeKey: string,
+    remainingMs: number,
+    replyJid: string,
+    senderJid: string,
+    mentionSender: boolean,
+    isGroupWide: boolean,
+    now: number,
+  ): Promise<void> {
+    if (!limiter.allow(noticeKey, now)) return;
+    const seconds = Math.max(1, Math.ceil(remainingMs / 1000));
+    await this.enqueueText(
+      replyJid,
+      isGroupWide
+        ? `⏳ Tunggu sebentar… AI di grup ini masih jeda, coba lagi dalam ±${seconds} detik.`
+        : `⏳ Tunggu sebentar… coba tanya AI lagi dalam ±${seconds} detik.`,
+      mentionSender ? [senderJid] : undefined,
+    );
   }
 
   async handleAiQuestion(
@@ -279,6 +294,16 @@ export class AiAssistantService {
 
     const now = this.nowFn();
     if (!this.aiRateLimiter.allow(senderJid, now)) {
+      await this.maybeSendCooldownNotice(
+        this.userCooldownNoticeLimiter,
+        senderJid,
+        this.aiRateLimiter.remainingMs(senderJid, now),
+        replyJid,
+        senderJid,
+        mentionSender,
+        false,
+        now,
+      );
       return;
     }
 
@@ -303,13 +328,24 @@ export class AiAssistantService {
     }
 
     if (isGroup && !this.aiGroupRateLimiter.allow(replyJid, now)) {
+      await this.maybeSendCooldownNotice(
+        this.groupCooldownNoticeLimiter,
+        replyJid,
+        this.aiGroupRateLimiter.remainingMs(replyJid, now),
+        replyJid,
+        senderJid,
+        mentionSender,
+        true,
+        now,
+      );
       return;
     }
 
-    if (!this.consumeDailyQuota(now)) {
+    if (!this.quota.tryConsumeChat()) {
+      const p = this.getPrefix();
       await this.enqueueText(
         replyJid,
-        '⚠️ Kuota harian chat *.ai* sudah habis agar kuota fitur game AI tetap aman. Coba lagi besok!',
+        `⚠️ Kuota harian chat *${p}ai* sudah habis agar kuota fitur game AI tetap aman. Coba lagi setelah reset (${formatWibDateTime(this.quota.getSnapshot().resetAt)}). Cek \`${p}kuota\` untuk detail.`,
         mentionSender ? [senderJid] : undefined,
       );
       return;
@@ -344,7 +380,7 @@ export class AiAssistantService {
         mentionSender ? [senderJid] : undefined,
       );
     } catch (err) {
-      this.refundDailyQuota(now);
+      this.quota.refundChat();
       this.onError?.('ai.ask', err);
       await this.enqueueText(
         replyJid,

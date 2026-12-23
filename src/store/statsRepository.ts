@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import type { AiUsageStore } from '../core/geminiQuota.js';
 import type { Card, Player, RoomRules } from '../types/game.js';
 
 export interface PlayerRankInfo {
@@ -59,7 +60,7 @@ export function calculateCardPoints(cards: Card[]): number {
 /**
  * SQLite persistence repository for player profiles, match history, and leaderboards.
  */
-export class StatsRepository {
+export class StatsRepository implements AiUsageStore {
   private readonly db: Database.Database;
 
   constructor(dbPath?: string) {
@@ -141,6 +142,14 @@ export class StatsRepository {
         rules_json TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (chat_jid, game_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS ai_usage_daily (
+        day_key TEXT NOT NULL,
+        usage_key TEXT NOT NULL,
+        count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (day_key, usage_key)
       );
 
       CREATE INDEX IF NOT EXISTS idx_minigame_stats_lb
@@ -517,6 +526,42 @@ export class StatsRepository {
       .get(playerJid) as PlayerRankInfo | undefined;
 
     return row ?? null;
+  }
+
+  /**
+   * Returns a persisted daily AI usage counter (day key follows the Gemini quota time zone).
+   */
+  getAiUsage(dayKey: string, key: string): number {
+    const row = this.db
+      .prepare('SELECT count FROM ai_usage_daily WHERE day_key = ? AND usage_key = ?')
+      .get(dayKey, key) as { count: number } | undefined;
+    return row?.count ?? 0;
+  }
+
+  /**
+   * Atomically adds `delta` to a daily AI usage counter (never below 0) and returns the new value.
+   */
+  incrementAiUsage(dayKey: string, key: string, delta = 1): number {
+    const row = this.db
+      .prepare(
+        `
+        INSERT INTO ai_usage_daily (day_key, usage_key, count, updated_at)
+        VALUES (?, ?, MAX(0, ?), ?)
+        ON CONFLICT(day_key, usage_key) DO UPDATE SET
+          count = MAX(0, ai_usage_daily.count + ?),
+          updated_at = excluded.updated_at
+        RETURNING count
+      `,
+      )
+      .get(dayKey, key, delta, new Date().toISOString(), delta) as { count: number };
+    return row.count;
+  }
+
+  /**
+   * Deletes AI usage rows older than the given day key.
+   */
+  pruneAiUsage(keepFromDayKey: string): void {
+    this.db.prepare('DELETE FROM ai_usage_daily WHERE day_key < ?').run(keepFromDayKey);
   }
 
   close(): void {

@@ -1,4 +1,5 @@
 import { formatMention } from '../core/botIdentity.js';
+import { formatWibDateTime, type QuotaSnapshot } from '../core/geminiQuota.js';
 import { getActiveColor, getEffectiveRules } from '../engine/unoEngine.js';
 import type { PlayerRankInfo } from '../store/statsRepository.js';
 import type { Card, CardColor, CardValue, GameRoom, Player } from '../types/game.js';
@@ -327,7 +328,58 @@ export function formatHelpMessage(prefix = process.env.BOT_PREFIX || '.'): strin
     `• *${prefix}leaderboard* (${prefix}lb) [game] — Top 10 global (default) atau per game`,
     `• *${prefix}ai* <tanya> — Tanya AI, atau *reply langsung* chat bot`,
     `  _(ketik ${prefix}ai reset untuk reset memori)_`,
+    `• *${prefix}kuota* — Cek perkiraan sisa kuota AI hari ini`,
     `• *${prefix}help* [game] / *${prefix}menu* — Panduan utama atau per game`,
+  ].join('\n');
+}
+
+export function formatQuotaMessage(
+  snapshot: QuotaSnapshot,
+  aiEnabled: boolean,
+  prefix = process.env.BOT_PREFIX || '.',
+): string {
+  const lines = ['📊 *KUOTA AI HARI INI*'];
+  if (!aiEnabled) {
+    lines.push('⚠️ Fitur AI belum aktif (admin belum mengisi `GEMINI_API_KEY`).');
+  }
+  if (snapshot.geminiLimit > 0) {
+    lines.push(
+      `• Request Gemini: *${snapshot.geminiUsed}/${snapshot.geminiLimit}* (sisa ±${snapshot.geminiRemaining ?? 0})`,
+    );
+  } else {
+    lines.push(
+      `• Request Gemini: *${snapshot.geminiUsed}* terpakai _(batas harian belum diatur admin)_`,
+    );
+  }
+  if (snapshot.chatLimit > 0) {
+    lines.push(
+      `• Jatah chat *${prefix}ai*/reply: sisa *${snapshot.chatRemaining ?? 0}/${snapshot.chatLimit}*`,
+    );
+  } else {
+    lines.push(`• Jatah chat *${prefix}ai*/reply: *tanpa batas harian*`);
+  }
+  lines.push(`• Reset berikutnya: *${formatWibDateTime(snapshot.resetAt)}*`);
+  if (snapshot.geminiExhausted) {
+    lines.push(
+      '',
+      '⚠️ Kuota Gemini diperkirakan sudah habis. Komentar & rekap AI dimatikan dulu sampai reset.',
+    );
+  }
+  lines.push(
+    '',
+    '_Catatan: angka di atas adalah perkiraan hitungan bot, bukan angka resmi Google._',
+  );
+  return lines.join('\n');
+}
+
+export function formatLowQuotaAlert(
+  snapshot: QuotaSnapshot,
+  prefix = process.env.BOT_PREFIX || '.',
+): string {
+  return [
+    `⚠️ *Kuota AI hampir habis!* Perkiraan sisa request Gemini hari ini tinggal *${snapshot.geminiRemaining ?? 0}/${snapshot.geminiLimit}*.`,
+    `Jika habis, komentar & rekap AI akan dimatikan dulu. Reset pukul *${formatWibDateTime(snapshot.resetAt)}*.`,
+    `Ketik *${prefix}kuota* untuk detail.`,
   ].join('\n');
 }
 

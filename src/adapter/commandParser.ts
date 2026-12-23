@@ -37,6 +37,7 @@ export type ParsedCommand =
   | { type: 'hint' }
   | { type: 'ai'; prompt: string }
   | { type: 'ai_empty' }
+  | { type: 'quota' }
   | { type: 'play'; args: PlayCommandArgs }
   | { type: 'play_index'; index: number; chosenColor?: ActiveColor }
   | { type: 'play_combo'; indices: number[]; chosenColor?: ActiveColor }
@@ -113,6 +114,7 @@ export function parseCommand(
   if (rawCmd === 'ai') {
     const prompt = firstSpace === -1 ? '' : body.slice(firstSpace).trim();
     if (!prompt) return { type: 'ai_empty' };
+    if (/^(kuota|quota)$/i.test(prompt)) return { type: 'quota' };
     return { type: 'ai', prompt: prompt.slice(0, MAX_AI_PROMPT_LENGTH) };
   }
 
@@ -184,6 +186,9 @@ export function parseCommand(
     case 'hint':
     case 'saran':
       return { type: 'hint' };
+    case 'kuota':
+    case 'quota':
+      return { type: 'quota' };
     case 'rule':
     case 'rules':
     case 'aturan':
@@ -371,6 +376,18 @@ export class IncomingRateLimiter {
 
   get size(): number {
     return this.lastCommandAt.size;
+  }
+
+  /** Configured cooldown window in milliseconds. */
+  get cooldown(): number {
+    return this.cooldownMs;
+  }
+
+  /** Milliseconds left before `senderJid` is allowed again (0 when allowed). */
+  remainingMs(senderJid: string, now = Date.now()): number {
+    const last = this.lastCommandAt.get(senderJid);
+    if (last === undefined) return 0;
+    return Math.max(0, last + this.cooldownMs - now);
   }
 
   clear(): void {

@@ -67,6 +67,13 @@ erDiagram
         datetime updated_at
     }
 
+    AI_USAGE_DAILY {
+        string day_key PK "YYYY-MM-DD (America/Los_Angeles)"
+        string usage_key PK "gemini_requests | ai_chat | gemini_low_alert"
+        int count
+        datetime updated_at
+    }
+
     GROUP_SESSION ||--o{ GAME_MATCH : "menyelenggarakan"
     GAME_MATCH ||--|{ MATCH_PARTICIPANT : "diikuti_oleh"
     PLAYER_PROFILE ||--o{ MATCH_PARTICIPANT : "berpartisipasi_dalam"

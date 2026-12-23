@@ -22,11 +22,18 @@ GEMINI_FALLBACK_MODELS=gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-
 AI_COOLDOWN_MS=8000
 AI_GROUP_COOLDOWN_MS=15000
 AI_DAILY_LIMIT=150
+GEMINI_DAILY_REQUEST_LIMIT=1000
 AI_COMMENTARY=true
 AI_COMMENTARY_COOLDOWN_MS=30000
 AI_RECAP=true
 BOT_TURN_DELAY_MS=1500
 ```
+
+### Kuota AI Gemini
+- **`GEMINI_DAILY_REQUEST_LIMIT`** — perkiraan batas total request Gemini per hari (isi sesuai angka RPD di Google AI Studio; `0` = hanya dihitung tanpa batas). Seluruh request dihitung di satu tempat (`GeminiAiClient`), termasuk setiap percobaan model cadangan. Saat tercapai, komentar & rekap AI dimatikan dulu (diganti teks lokal), sedangkan fitur inti tetap mencoba.
+- **`AI_DAILY_LIMIT`** — rem harian khusus chat `.ai` / reply ke bot.
+- Penghitung disimpan di tabel `ai_usage_daily` (`data/game-stats.sqlite`) sehingga tidak hilang saat restart, dan reset setiap tengah malam **America/Los_Angeles** (15.00 WIB saat PST, 14.00 WIB saat PDT).
+- Bot mengirim pengingat otomatis **sekali per hari** saat sisa kuota Gemini ≤10%. Cek kapan saja dengan `.kuota` (angka adalah perkiraan bot, bukan angka resmi Google).
 
 ## 2. Daftar Periksa Keamanan Sebelum Push ke Git
 Pastikan `.gitignore` mencakup seluruh berkas sensitif berikut:

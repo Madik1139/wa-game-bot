@@ -217,7 +217,7 @@ describe('Phase 1 Audit Regression Fixes', () => {
     expect(parsed!.hints[1].toLowerCase()).not.toContain('k.u.c.i.n.g');
   });
 
-  it('enforces daily AI quota on game module generate() calls', async () => {
+  it('AI_DAILY_LIMIT only brakes .ai chat; game generate() keeps working', async () => {
     const generateSpy = vi.fn(async () =>
       JSON.stringify([
         {
@@ -273,7 +273,7 @@ describe('Phase 1 Audit Regression Fixes', () => {
       isGroup: true,
     });
 
-    // Second trivia game hits daily limit=1 and falls back to local bank without calling Gemini again
+    // AI_DAILY_LIMIT is a brake for .ai chat only: the second trivia game still uses Gemini
     await controller.handleMessage({
       chatJid: 'g1@g.us',
       senderJid: 'u1@s.whatsapp.net',
@@ -281,7 +281,7 @@ describe('Phase 1 Audit Regression Fixes', () => {
       text: '.kuis sains 3',
       isGroup: true,
     });
-    expect(generateSpy).toHaveBeenCalledTimes(1);
+    expect(generateSpy).toHaveBeenCalledTimes(2);
     controller.clearAllGames();
   });
 });

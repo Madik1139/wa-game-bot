@@ -37,6 +37,32 @@ export interface GeminiAiClientOptions {
   maxSessions?: number;
   /** Delay before retrying models that answered 503/500 (high demand). 0 disables the wait. */
   overloadRetryDelayMs?: number;
+  /**
+   * Called once for EVERY HTTP request sent to Gemini (each model / fallback / retry attempt).
+   * This is the single place where daily Gemini usage is counted.
+   */
+  onRequest?: (info: GeminiRequestInfo) => void;
+}
+
+export type GeminiRequestPurpose =
+  | 'ask'
+  | 'generate'
+  | 'comment'
+  | 'chooseUnoMove'
+  | 'suggestUnoMove'
+  | 'recapGame'
+  | 'parseLobbyCommand';
+
+export interface GeminiRequestInfo {
+  model: string;
+  purpose: GeminiRequestPurpose;
+}
+
+interface CallConfig {
+  purpose: GeminiRequestPurpose;
+  systemInstruction?: string;
+  maxOutputTokens?: number;
+  temperature?: number;
 }
 
 interface ChatTurn {
@@ -139,6 +165,7 @@ const SYSTEM_INSTRUCTION = [
   'Jika diberikan blok [DAFTAR PERINTAH BOT], [KONTEKS GAME AKTIF], atau [KONTEKS GAME UNO SAAT INI], gunakan data tersebut secara akurat untuk menjawab tentang status game, giliran, aturan aktif, leaderboard, perintah bot, atau saran strategi. Jangan mengarang prefix atau perintah di luar daftar tersebut.',
   'Jika diberikan blok [PESAN YANG DI-REPLY PENGGUNA], jadikan isi pesan yang di-reply tersebut sebagai konteks utama untuk menjawab pertanyaan atau tanggapan pengguna secara relevan dan ringkas.',
   'Jika percakapan berada di GRUP (atau saat game sedang berjalan), JANGAN PERNAH menebak atau membocorkan kartu rahasia UNO, batu Domino pemain, kartu Remi Cangkulan pemain, jawaban Kuis Trivia, kata rahasia Tebak Kata (20Q), kata/peran Undercover, maupun memberi bocoran jawaban untuk Sambung Kata atau ABC 5 Dasar yang sedang berlangsung.',
+  'Jika ditanya soal sisa kuota/limit AI bot, arahkan pengguna ke perintah .kuota (angka bot hanya perkiraan, bukan angka resmi Google).',
   'Jika ditanya info real-time yang butuh internet langsung seperti cuaca saat ini, jelaskan dengan jujur bahwa kamu tidak punya akses data real-time.',
   'Tolak dengan sopan permintaan yang berisi spam massal, ujaran kebencian, atau konten berbahaya.',
 ].join(' ');
@@ -222,6 +249,7 @@ export class GeminiAiClient implements AiResponder {
   private readonly maxSessions: number;
   private readonly sessions = new Map<string, ChatSession>();
   private readonly overloadRetryDelayMs: number;
+  private readonly onRequest?: (info: GeminiRequestInfo) => void;
   /** Models that returned 404 (deprecated/unavailable) and are skipped afterwards. */
   private readonly unavailableModels = new Set<string>();
 
@@ -242,6 +270,7 @@ export class GeminiAiClient implements AiResponder {
     this.historyTtlMs = options.historyTtlMs ?? DEFAULT_HISTORY_TTL_MS;
     this.maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
     this.overloadRetryDelayMs = options.overloadRetryDelayMs ?? DEFAULT_OVERLOAD_RETRY_DELAY_MS;
+    this.onRequest = options.onRequest;
   }
 
   getModels(): readonly string[] {
@@ -287,15 +316,17 @@ export class GeminiAiClient implements AiResponder {
   private async requestModel(
     model: string,
     contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>,
-    config?: {
-      systemInstruction?: string;
-      maxOutputTokens?: number;
-      temperature?: number;
-    },
+    config: CallConfig,
   ): Promise<string> {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model,
     )}:generateContent`;
+
+    try {
+      this.onRequest?.({ model, purpose: config.purpose });
+    } catch {
+      // Usage counting must never break the AI request itself.
+    }
 
     const response = await this.fetchImpl(endpoint, {
       method: 'POST',
@@ -343,11 +374,7 @@ export class GeminiAiClient implements AiResponder {
 
   private async callWithFallback(
     contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>,
-    config?: {
-      systemInstruction?: string;
-      maxOutputTokens?: number;
-      temperature?: number;
-    },
+    config: CallConfig,
   ): Promise<string> {
     const attempts: GeminiAttempt[] = [];
     const available = this.models.filter((m) => !this.unavailableModels.has(m));
@@ -450,6 +477,7 @@ export class GeminiAiClient implements AiResponder {
       : SYSTEM_INSTRUCTION;
 
     const answer = await this.callWithFallback(contents, {
+      purpose: 'ask',
       systemInstruction,
       maxOutputTokens: 320,
       temperature: 0.7,
@@ -462,6 +490,7 @@ export class GeminiAiClient implements AiResponder {
     return this.callWithFallback(
       [{ role: 'user', parts: [{ text: `Momen UNO: ${eventSummary}` }] }],
       {
+        purpose: 'comment',
         systemInstruction: COMMENTATOR_SYSTEM_INSTRUCTION,
         maxOutputTokens: 90,
         temperature: 0.9,
@@ -473,6 +502,7 @@ export class GeminiAiClient implements AiResponder {
     return this.callWithFallback(
       [{ role: 'user', parts: [{ text: movePrompt }] }],
       {
+        purpose: 'chooseUnoMove',
         systemInstruction: BOT_PLAYER_SYSTEM_INSTRUCTION,
         maxOutputTokens: 40,
         temperature: 0.3,
@@ -484,6 +514,7 @@ export class GeminiAiClient implements AiResponder {
     return this.callWithFallback(
       [{ role: 'user', parts: [{ text: recapPrompt }] }],
       {
+        purpose: 'recapGame',
         systemInstruction: RECAP_SYSTEM_INSTRUCTION,
         maxOutputTokens: 180,
         temperature: 0.85,
@@ -495,6 +526,7 @@ export class GeminiAiClient implements AiResponder {
     return this.callWithFallback(
       [{ role: 'user', parts: [{ text: hintPrompt }] }],
       {
+        purpose: 'suggestUnoMove',
         systemInstruction: HINT_SYSTEM_INSTRUCTION,
         maxOutputTokens: 120,
         temperature: 0.4,
@@ -506,6 +538,7 @@ export class GeminiAiClient implements AiResponder {
     return this.callWithFallback(
       [{ role: 'user', parts: [{ text: `${lobbyContext}\nInstruksi: ${instruction}` }] }],
       {
+        purpose: 'parseLobbyCommand',
         systemInstruction: LOBBY_COMMAND_SYSTEM_INSTRUCTION,
         maxOutputTokens: 140,
         temperature: 0.1,
@@ -520,6 +553,7 @@ export class GeminiAiClient implements AiResponder {
     return this.callWithFallback(
       [{ role: 'user', parts: [{ text: options.prompt }] }],
       {
+        purpose: 'generate',
         systemInstruction: options.systemInstruction,
         maxOutputTokens: options.maxOutputTokens ?? 300,
         temperature: options.temperature ?? 0.7,

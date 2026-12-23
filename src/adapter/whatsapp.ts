@@ -18,13 +18,17 @@ import {
   MAX_QUOTED_TEXT_LENGTH,
 } from '../core/aiAssistantService.js';
 import { isBotJid } from '../core/botIdentity.js';
+import { formatGamePrefixReminder } from '../core/gameReplyHints.js';
+import { GeminiQuotaTracker } from '../core/geminiQuota.js';
 import {
   formatDmGreetingMessage,
   formatGroupMentionMessage,
   formatGroupWelcomeMessage,
   formatHelpMessage,
   formatLeaderboardMessage,
+  formatLowQuotaAlert,
   formatPlayerRankMessage,
+  formatQuotaMessage,
 } from '../formatter/messageTemplates.js';
 import { RoomStore, roomStore as defaultRoomStore } from '../store/roomStore.js';
 import type { StatsRepository } from '../store/statsRepository.js';
@@ -74,6 +78,12 @@ export interface GameBotControllerOptions {
   aiRateLimiter?: IncomingRateLimiter;
   aiGroupCooldownMs?: number;
   aiDailyLimit?: number;
+  /** Estimated total Gemini requests/day (overrides GEMINI_DAILY_REQUEST_LIMIT). */
+  geminiDailyLimit?: number;
+  /** Shared Gemini usage tracker; created automatically (persisted via `stats`) if omitted. */
+  quotaTracker?: GeminiQuotaTracker;
+  /** Minimum gap between "use the prefix" reminders per player per chat. */
+  gamePrefixReminderCooldownMs?: number;
   aiFaqCacheTtlMs?: number;
   aiClient?: AiResponder;
   enableAiCommentary?: boolean;
@@ -89,6 +99,7 @@ export interface GameBotControllerOptions {
 }
 
 const DEFAULT_BOT_TURN_DELAY_MS = 1500;
+export const DEFAULT_GAME_PREFIX_REMINDER_COOLDOWN_MS = 60_000;
 
 /**
  * Multi-game WhatsApp bot router & shared services facade.
@@ -107,6 +118,10 @@ export class GameBotController {
   private readonly onError?: (context: string, err: unknown) => void;
   private readonly gameRegistry = new GameRegistry();
   private readonly unoController: UnoGameController;
+  private readonly quota: GeminiQuotaTracker;
+  private readonly gamePrefixReminderLimiter: IncomingRateLimiter;
+  /** Incremented for every outgoing text; used to detect whether a message got a reply. */
+  private outgoingTextCount = 0;
 
   constructor(options: GameBotControllerOptions) {
     this.transport = options.transport;
@@ -119,12 +134,23 @@ export class GameBotController {
     this.stats = options.stats;
     this.nowFn = options.nowFn ?? (() => Date.now());
     this.onError = options.onError;
+    this.gamePrefixReminderLimiter = new IncomingRateLimiter(
+      options.gamePrefixReminderCooldownMs ?? DEFAULT_GAME_PREFIX_REMINDER_COOLDOWN_MS,
+    );
+    this.quota =
+      options.quotaTracker ??
+      new GeminiQuotaTracker({
+        store: this.stats,
+        chatDailyLimit: options.aiDailyLimit,
+        geminiDailyLimit: options.geminiDailyLimit,
+        nowFn: () => this.nowFn(),
+      });
 
     this.aiAssistant = new AiAssistantService({
       aiClient: options.aiClient,
       aiRateLimiter: options.aiRateLimiter,
       aiGroupCooldownMs: options.aiGroupCooldownMs,
-      aiDailyLimit: options.aiDailyLimit,
+      quotaTracker: this.quota,
       aiFaqCacheTtlMs: options.aiFaqCacheTtlMs,
       nowFn: () => this.nowFn(),
       getPrefix: () => process.env.BOT_PREFIX || '.',
@@ -178,6 +204,7 @@ export class GameBotController {
   }
 
   private enqueueText(jid: string, text: string, mentions?: string[]): Promise<void> {
+    this.outgoingTextCount += 1;
     const validMentions = mentions?.filter((m) => !isBotJid(m));
     return this.queue.enqueue(() =>
       this.transport.sendText(
@@ -292,7 +319,50 @@ export class GameBotController {
     );
   }
 
+  /**
+   * Sends the one-time (per quota day) "Gemini quota almost exhausted" alert to the
+   * chat that just received a bot reply.
+   */
+  private async maybeSendLowQuotaAlert(chatJid: string): Promise<void> {
+    if (!this.aiAssistant.hasClient) return;
+    const snapshot = this.quota.takeLowQuotaAlert();
+    if (!snapshot) return;
+    try {
+      await this.enqueueText(chatJid, formatLowQuotaAlert(snapshot));
+    } catch (err) {
+      this.onError?.('quota.lowAlert', err);
+    }
+  }
+
+  /**
+   * Reminds a player (at most once per cooldown per chat) that game answers need the prefix,
+   * instead of forwarding a plain reply-to-bot to AI while a game is running.
+   */
+  private async maybeSendGamePrefixReminder(
+    ctx: IncomingMessageContext,
+    gameName: string,
+    moduleId: string,
+    now: number,
+  ): Promise<void> {
+    const key = `${ctx.chatJid}|${ctx.senderJid}`;
+    if (!this.gamePrefixReminderLimiter.allow(key, now)) return;
+    const prefix = process.env.BOT_PREFIX || '.';
+    await this.enqueueText(
+      ctx.chatJid,
+      formatGamePrefixReminder(gameName, moduleId, ctx.senderName, prefix),
+      ctx.isGroup ? [ctx.senderJid] : undefined,
+    );
+  }
+
   async handleMessage(ctx: IncomingMessageContext): Promise<void> {
+    const sentBefore = this.outgoingTextCount;
+    await this.processMessage(ctx);
+    if (this.outgoingTextCount !== sentBefore) {
+      await this.maybeSendLowQuotaAlert(ctx.chatJid);
+    }
+  }
+
+  private async processMessage(ctx: IncomingMessageContext): Promise<void> {
     const now = this.nowFn();
     const prefix = process.env.BOT_PREFIX || '.';
     const isPrefixed = ctx.text.trim().startsWith(prefix);
@@ -325,6 +395,9 @@ export class GameBotController {
       : undefined;
 
     if (!cmd) {
+      const activeGame = ctx.isReplyingToBot
+        ? this.gameRegistry.getActiveModule(ctx.chatJid)
+        : undefined;
       if (ctx.isGroup) {
         if (
           ctx.isBotMentioned &&
@@ -357,6 +430,17 @@ export class GameBotController {
             );
           }
         } else if (
+          activeGame &&
+          isGroupAllowed(ctx.chatJid) &&
+          ctx.text.trim().length >= 1
+        ) {
+          await this.maybeSendGamePrefixReminder(
+            ctx,
+            activeGame.displayName,
+            activeGame.id,
+            now,
+          );
+        } else if (
           ctx.isReplyingToBot &&
           this.aiAssistant.hasClient &&
           isGroupAllowed(ctx.chatJid) &&
@@ -373,6 +457,13 @@ export class GameBotController {
             quoted,
           );
         }
+      } else if (activeGame && ctx.text.trim().length >= 1) {
+        await this.maybeSendGamePrefixReminder(
+          ctx,
+          activeGame.displayName,
+          activeGame.id,
+          now,
+        );
       } else if (
         ctx.isReplyingToBot &&
         this.aiAssistant.hasClient &&
@@ -435,6 +526,13 @@ export class GameBotController {
         ctx.isGroup,
         ctx.isGroup,
         quoted,
+      );
+      return;
+    }
+    if (cmd.type === 'quota') {
+      await this.enqueueText(
+        ctx.chatJid,
+        formatQuotaMessage(this.quota.getSnapshot(), this.aiAssistant.hasClient, prefix),
       );
       return;
     }
@@ -614,17 +712,24 @@ export async function startWhatsAppBot(
   }
 
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+  // Single shared tracker: every Gemini HTTP request (incl. fallbacks) is counted here and
+  // persisted to SQLite so the daily estimate survives restarts.
+  const quotaTracker = new GeminiQuotaTracker({ store: stats });
   const aiClient = geminiApiKey
     ? new GeminiAiClient({
         apiKey: geminiApiKey,
         model: process.env.GEMINI_MODEL,
         fallbackModels: parseFallbackModels(process.env.GEMINI_FALLBACK_MODELS),
+        onRequest: () => {
+          quotaTracker.recordGeminiRequest();
+        },
       })
     : undefined;
 
   const controller = new GameBotController({
     stats,
     aiClient,
+    quotaTracker,
     onError(context, err) {
       logger.error({ err, context }, 'GameBotController error');
     },

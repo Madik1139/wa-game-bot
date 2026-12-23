@@ -12,7 +12,8 @@ Bot multi-game & asisten AI untuk WhatsApp menggunakan Node.js, TypeScript, `@wh
   - **Undercover / Mr. White (`.undercover`, `.uc`)** — Permainan deduksi sosial (minimal 3 pemain) dengan distribusi kata rahasia via DM.
   - **Sambung Kata (`.sambungkata`, `.sk`)** — 2–10 pemain di grup secara bergiliran dengan nyawa, timer, validasi kamus/AI, dan lawan Bot AI.
   - **ABC 5 Dasar (`.abc`, `.abc5dasar`, `.5dasar`)** — 2–10 pemain di grup dengan penentuan huruf awal lewat hitung jari A–Z (atau mode acak), beragam kategori, dan skor jawaban unik.
-- **Asisten AI (`.ai` / `.tanya`)** — Integrasi Gemini API dengan memori percakapan jangka pendek per chat (`.ai reset`), komentar permainan opsional, serta *cooldown* dan batas harian.
+- **Asisten AI (`.ai`)** — Integrasi Gemini API dengan memori percakapan jangka pendek per chat (`.ai reset`), komentar permainan opsional, serta *cooldown* dan batas harian.
+- **Cek Kuota AI (`.kuota`)** — Siapa pun bisa melihat perkiraan pemakaian AI hari ini, sisa jatah chat `.ai`, dan jam reset (WIB).
 - **Statistik & Leaderboard** — Pencatatan skor permanen di SQLite dengan perintah `.rank [game]` dan `.leaderboard [game|all]`.
 - **Anti-Ban & Stabilitas** — Antrean pesan keluar (`OutgoingQueue` dengan konkurensi 1 + *jitter* 450–850 ms), *rate limiter* perintah masuk, normalisasi JID/LID, dan *auto-reconnect*.
 
@@ -82,6 +83,14 @@ npm run build
 pm2 start ecosystem.config.cjs
 ```
 Saat pertama kali dijalankan, pindai QR Code yang muncul di terminal menggunakan WhatsApp (Perangkat Tertaut).
+
+## Catatan Rilis
+
+### Terbaru
+- **Perintah baru `.kuota`** (atau `.ai kuota`) untuk melihat perkiraan sisa kuota AI hari ini dan jam reset-nya dalam WIB.
+- **Hitungan kuota AI lebih akurat** dan tidak hilang saat bot dinyalakan ulang. Bot juga memberi pengingat sekali saat kuota tinggal sedikit, dan mematikan komentar/rekap AI sementara bila kuota habis.
+- **Reply ke bot saat game berjalan** tidak lagi dijawab AI; bot cukup mengingatkan cara menjawab yang benar (pakai titik di depan, misal `.kata <jawaban>`).
+- **Tidak lagi diam saat AI sedang jeda** — bot memberi tahu "⏳ Tunggu sebentar…" sekali, tanpa spam.
 
 ## Panduan Perintah
 Ketik `.help` di grup atau DM untuk melihat daftar lengkap permainan dan perintah, atau `.help <game>` (misal `.help uno`, `.help domino`, `.help undercover`) untuk panduan detail per game. Detail spesifikasi lainnya tersedia di folder `docs/`.

@@ -244,7 +244,7 @@ describe('Phase 2 Audit Regression Fixes', () => {
     });
     expect(sent.at(-1)?.text).toContain('Jawaban AI');
 
-    // Second .ai within group cooldown is silently dropped (anti-spam)
+    // Second .ai within group cooldown is not sent to AI; one polite notice per cooldown window
     now += 2000;
     const countBefore = sent.length;
     await controller.handleMessage({
@@ -254,7 +254,20 @@ describe('Phase 2 Audit Regression Fixes', () => {
       text: '.ai apa kabar',
       isGroup: true,
     });
-    expect(sent.length).toBe(countBefore);
+    expect(sent.length).toBe(countBefore + 1);
+    expect(sent.at(-1)?.text).toContain('Tunggu sebentar');
+    expect(sent.at(-1)?.text).toContain('13 detik');
+
+    // Further attempts in the same window stay silent (anti-spam)
+    now += 2000;
+    await controller.handleMessage({
+      chatJid: 'g-idle@g.us',
+      senderJid: 'u3@s.whatsapp.net',
+      senderName: 'Cici',
+      text: '.ai halo juga',
+      isGroup: true,
+    });
+    expect(sent.length).toBe(countBefore + 1);
     controller.clearAllGames();
   });
 

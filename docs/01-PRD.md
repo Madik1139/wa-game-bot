@@ -41,7 +41,8 @@
 | `.hint` / `.saran` | Grup / DM | Pemain aktif | Meminta saran langkah terbaik (UNO di DM atau Tebak Kata). |
 | `.rank [game]` | Grup / DM | Semua pengguna | Melihat statistik & peringkat pribadi per game. |
 | `.leaderboard [game\|all]` | Grup / DM | Semua pengguna | Menampilkan Top 10 pemain per game atau gabungan (`.lb all`). |
-| `.ai <pertanyaan>` | Grup / DM | Semua pengguna | Bertanya ke asisten AI Gemini (`.ai reset` untuk menghapus memori chat). |
+| `.ai <pertanyaan>` | Grup / DM | Semua pengguna | Bertanya ke asisten AI Gemini (`.ai reset` untuk menghapus memori chat). Reply ke bot tanpa prefix saat game aktif tidak diteruskan ke AI (bot mengingatkan format perintah game). |
+| `.kuota` / `.ai kuota` | Grup / DM | Semua pengguna | Menampilkan perkiraan pemakaian Gemini hari ini (terpakai/batas), sisa jatah chat `.ai`, dan waktu reset (WIB). Angka adalah perkiraan bot, bukan angka resmi Google. |
 | `.tanya <pertanyaan>` | Grup / DM | Pemain Tebak Kata | Mengajukan pertanyaan Ya/Tidak pada sesi Tebak Kata / 20 Pertanyaan aktif. |
 | `.help [game]` | Grup / DM | Semua pengguna | Menampilkan panduan utama atau panduan detail per game. |
 | `.domino`, `.cangkulan`, `.kuis`, `.tebakkata`, `.undercover` | Grup (dan DM untuk Kuis/Tebak Kata) | Semua pengguna | Membuka sesi modul game tambahan sesuai aturan *1 chat = 1 sesi aktif*. |

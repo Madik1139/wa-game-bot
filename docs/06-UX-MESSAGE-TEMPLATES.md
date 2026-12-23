@@ -54,3 +54,34 @@ Total: *{{cardCount}} kartu*
 
 💡 *Cara main di grup:* ketik `.play merah 7` atau `.play wild biru`
 ```
+
+## Template Pesan AI & Kuota
+
+### Cek Kuota (`.kuota` / `.ai kuota`)
+```text
+📊 *KUOTA AI HARI INI*
+• Request Gemini: *{{used}}/{{limit}}* (sisa ±{{remaining}})
+• Jatah chat *.ai*/reply: sisa *{{chatRemaining}}/{{chatLimit}}*
+• Reset berikutnya: *15.00 WIB (Selasa, 22 Des)*
+
+_Catatan: angka di atas adalah perkiraan hitungan bot, bukan angka resmi Google._
+```
+
+### Pengingat Sisa Kuota ≤10% (sekali per hari)
+```text
+⚠️ *Kuota AI hampir habis!* Perkiraan sisa request Gemini hari ini tinggal *{{remaining}}/{{limit}}*.
+Jika habis, komentar & rekap AI akan dimatikan dulu. Reset pukul *{{resetWib}}*.
+Ketik *.kuota* untuk detail.
+```
+
+### Cooldown AI (maks. sekali per jendela cooldown)
+```text
+⏳ Tunggu sebentar… coba tanya AI lagi dalam ±{{detik}} detik.
+```
+
+### Reply ke Bot Tanpa Prefix Saat Game Aktif (maks. sekali/pemain/60 detik)
+```text
+💡 *{{nama}}*, sedang ada game *{{namaGame}}* di chat ini.
+Jawaban/perintah game harus diawali prefix, misal `.kata <jawaban>`.
+_Reply ke bot tanpa prefix tidak diteruskan ke AI selama game berjalan. Untuk tanya AI, pakai `.ai <pertanyaan>`._
+```

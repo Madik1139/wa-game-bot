@@ -9,7 +9,8 @@ Pada protokol WhatsApp Multi-Device terbaru, partisipan di dalam grup sering dik
 Untuk mencegah bot membalas puluhan pesan per detik akibat member grup yang melakukan *flooding*:
 - **Per-User Cooldown:** Terapkan jeda minimal **1.500 ms (1,5 detik)** per `senderJid` untuk setiap perintah yang masuk. Perintah yang dikirim lebih cepat dari batas ini diabaikan secara diam-diam (*silent drop*) tanpa membalas pesan error.
 - **Panjang Pesan Maksimal:** Parser UNO membatasi perintah teks maksimal **64 karakter** (kecuali `.ai` hingga **300 karakter**), dan seluruh modul game membersihkan serta membatasi panjang input sebelum dikirim ke AI atau template pesan.
-- **Pembatasan AI:** Perintah `.ai` memiliki *cooldown* terpisah per pengguna (`AI_COOLDOWN_MS`), per grup (`AI_GROUP_COOLDOWN_MS`), serta kuota harian (`AI_DAILY_LIMIT`) yang juga melindungi `aiClient.generate()` pada modul game AI.
+- **Pembatasan AI:** Perintah `.ai` memiliki *cooldown* terpisah per pengguna (`AI_COOLDOWN_MS`), per grup (`AI_GROUP_COOLDOWN_MS`), serta rem harian chat (`AI_DAILY_LIMIT`). Saat terkena *cooldown*, bot mengirim pemberitahuan singkat "⏳ Tunggu sebentar…" **maksimal sekali per jendela cooldown**, lalu diam. Total request Gemini dihitung terpisah (`GEMINI_DAILY_REQUEST_LIMIT`, persisten di SQLite) untuk mematikan fitur non-esensial (komentar/rekap) saat kuota diperkirakan habis.
+- **Reply ke Bot Saat Game Aktif:** Reply tanpa prefix ke pesan bot di chat yang sedang menjalankan game **tidak** diteruskan ke AI. Bot mengirim pengingat format perintah game (maks. sekali per pemain per 60 detik).
 
 ## 3. Kontrol Akses Grup (*Group Allowlist*)
 - Dukung konfigurasi `GROUP_ACCESS_MODE=public | allowlist` di `.env`.

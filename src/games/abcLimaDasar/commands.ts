@@ -9,6 +9,8 @@ const RESERVED_DIRECT_TOKENS = new Set([
   'bantuan',
   'perintah',
   'ai',
+  'kuota',
+  'quota',
   'rank',
   'leaderboard',
   'lb',

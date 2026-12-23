@@ -633,7 +633,8 @@ export class UnoGameController implements GameModule {
       cmd.type === 'rank' ||
       cmd.type === 'leaderboard' ||
       cmd.type === 'ai' ||
-      cmd.type === 'ai_empty'
+      cmd.type === 'ai_empty' ||
+      cmd.type === 'quota'
     ) {
       return false;
     }
